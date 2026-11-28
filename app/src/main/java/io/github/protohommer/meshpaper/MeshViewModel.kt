@@ -634,9 +634,20 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { d.uuids?.any { it.uuid == MeshUuids.SERVICE } == true }.getOrDefault(false) ||
             (name != null && MESH_NAME.matches(name))
 
+    /**
+     * Cada nodo queda en su fila: se actualiza su señal, pero no se reordena la lista con cada lectura
+     * (con dos nodos de señal parecida las filas se cruzaban justo al tocar, y se conectaba el otro).
+     * Uno nuevo entra según su señal, entre los que ya estaban.
+     */
     private fun addFound(f: FoundDevice) = _found.update { list ->
-        (list.filterNot { it.device.address == f.device.address } + f)
-            .sortedWith(compareByDescending<FoundDevice> { it.rssi != NO_RSSI }.thenByDescending { it.rssi })
+        val i = list.indexOfFirst { it.device.address == f.device.address }
+        when {
+            i >= 0 -> list.toMutableList().also { it[i] = f }
+            else -> {
+                val at = list.indexOfFirst { f.rssi != NO_RSSI && (it.rssi == NO_RSSI || it.rssi < f.rssi) }
+                list.toMutableList().also { if (at < 0) it.add(f) else it.add(at, f) }
+            }
+        }
     }
 
     private val scanCallback = object : ScanCallback() {
