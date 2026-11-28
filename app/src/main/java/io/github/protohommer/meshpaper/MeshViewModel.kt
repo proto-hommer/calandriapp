@@ -242,6 +242,8 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** En la variante demo (capturas del README) la app se muestra conectada, sin nodo de verdad. */
     val link: StateFlow<LinkState> = if (BuildConfig.DEMO) MutableStateFlow<LinkState>(LinkState.Connected) else ble.state
+    /** Señal del Bluetooth con el nodo (dBm). */
+    val bleRssi: StateFlow<Int?> = if (BuildConfig.DEMO) MutableStateFlow<Int?>(-64) else ble.rssi
 
     private val store = MessageStore(app.filesDir)
 

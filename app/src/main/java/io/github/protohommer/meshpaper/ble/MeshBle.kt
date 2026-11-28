@@ -63,6 +63,10 @@ class MeshBle(
     private val _state = MutableStateFlow<LinkState>(LinkState.Disconnected)
     val state: StateFlow<LinkState> = _state
 
+    /** Señal del Bluetooth con el nodo (dBm), leída cada 3 s mientras hay enlace; null sin enlace. */
+    private val _rssi = MutableStateFlow<Int?>(null)
+    val rssi: StateFlow<Int?> = _rssi
+
     private var gatt: BluetoothGatt? = null
     private var toRadio: BluetoothGattCharacteristic? = null
     private var fromRadio: BluetoothGattCharacteristic? = null
@@ -131,6 +135,18 @@ class MeshBle(
                 _state.value = LinkState.Connected
                 // Por si llegó algo entre el drenado y la suscripción.
                 drainFromRadio()
+                // La señal del Bluetooth, para saber hasta dónde se puede alejar el nodo.
+                launch {
+                    while (true) {
+                        delay(3_000)
+                        val gg = gatt ?: break
+                        try {
+                            (op { gg.readRemoteRssi() } as? Int)?.let { _rssi.value = it }
+                        } catch (e: Exception) {
+                            if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                        }
+                    }
+                }
             } catch (e: Exception) {
                 if (e is CancellationException && e !is TimeoutCancellationException) throw e
                 val why = if (e is TimeoutCancellationException) "no respondió a tiempo" else e.message
@@ -383,6 +399,7 @@ class MeshBle(
     }
 
     private fun closeGatt() {
+        _rssi.value = null
         gatt?.close()
         gatt = null
         pending?.cancel()
@@ -403,6 +420,8 @@ class MeshBle(
                 }
             }
         }
+
+        override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) = complete(status, rssi)
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
             Log.i(TAG, "MTU $mtu")

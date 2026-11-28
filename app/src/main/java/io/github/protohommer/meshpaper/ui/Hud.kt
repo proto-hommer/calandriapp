@@ -302,6 +302,37 @@ fun SignalBars(bars: Int, lost: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+/** Puntitos de Bluetooth (5, como la vieja señal del iPhone) según el RSSI del enlace con el nodo. */
+fun bleDots(rssi: Int?): Int = when {
+    rssi == null -> 0
+    rssi >= -60 -> 5
+    rssi >= -70 -> 4
+    rssi >= -78 -> 3
+    rssi >= -86 -> 2
+    rssi >= -94 -> 1
+    else -> 0
+}
+
+/**
+ * La señal del Bluetooth entre el teléfono y su nodo: puntos llenos y huecos. Con 1 punto (o ninguno)
+ * en naranja: alejarse más corta el enlace.
+ */
+@Composable
+fun BleDots(rssi: Int?, modifier: Modifier = Modifier) {
+    val n = bleDots(rssi)
+    val on = if (n <= 1) SigWeak else HudText
+    val off = HudLine
+    androidx.compose.foundation.Canvas(modifier.size(width = 30.dp, height = 6.dp)) {
+        val r = size.height / 2
+        val step = (size.width - 2 * r) / 4
+        for (i in 0 until 5) {
+            val c = Offset(r + i * step, r)
+            if (i < n) drawCircle(on, r, c)
+            else drawCircle(off, r - 0.6.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+        }
+    }
+}
+
 /** Encabezado de pantalla: volver + título. */
 @Composable
 fun HudHeader(title: String, onBack: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) {

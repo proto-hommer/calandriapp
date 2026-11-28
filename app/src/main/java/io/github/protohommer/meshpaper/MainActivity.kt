@@ -386,6 +386,11 @@ private fun TopStatus(vm: MeshViewModel, modifier: Modifier = Modifier) {
                     StatusDot(linkColor, 6.dp)
                     Spacer(Modifier.width(6.dp))
                     HudLabel(state, color = linkColor)
+                    if (connected) {
+                        val rssi by vm.bleRssi.collectAsState()
+                        Spacer(Modifier.width(8.dp))
+                        io.github.protohommer.meshpaper.ui.BleDots(rssi)
+                    }
                 }
             }
             TopReadout(
@@ -675,6 +680,7 @@ private fun NodesScreen(vm: MeshViewModel, onAskLocation: () -> Unit, onNode: (I
     val since by vm.groupSince.collectAsState()
     val fix by vm.myFix.collectAsState()
     val link by vm.link.collectAsState()
+    val bleRssi by vm.bleRssi.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(10_000); now = System.currentTimeMillis() / 1000 } }
     val hasGroup = remember(channels) { vm.hasPrivateGroup() }
@@ -695,7 +701,7 @@ private fun NodesScreen(vm: MeshViewModel, onAskLocation: () -> Unit, onNode: (I
             HudLabel(if (hasGroup) "Todavía no se oyó a nadie del grupo" else "Sin grupo privado: armalo en GRUPO")
             Spacer(Modifier.height(8.dp))
         }
-        items(members, key = { it.num }) { n -> NodeRow(n, me, true, fix, now, onNode, onShowOnMap) }
+        items(members, key = { it.num }) { n -> NodeRow(n, me, true, fix, now, onNode, onShowOnMap, bleRssi) }
         if (others.isNotEmpty()) {
             item { Spacer(Modifier.height(16.dp)); SectionTitle("Repetidores y otros · ${others.size} · ${others.count { !Signal.isLost(it, now) }} activos", HudTextDim) }
             items(others, key = { it.num }) { n -> NodeRow(n, me, false, fix, now, onNode, onShowOnMap) }
@@ -721,7 +727,7 @@ private fun SectionTitle(text: String, color: Color) {
 @Composable
 private fun NodeRow(
     n: MeshNode, me: Int?, member: Boolean, fix: Location?, now: Long,
-    onClick: (Int) -> Unit, onShowOnMap: (Int) -> Unit,
+    onClick: (Int) -> Unit, onShowOnMap: (Int) -> Unit, bleRssi: Int? = null,
 ) {
     val tone = Signal.tone(n, me, member, now)
     val lost = n.num != me && Signal.isLost(n, now)
@@ -769,7 +775,11 @@ private fun NodeRow(
                     Spacer(Modifier.width(8.dp))
                     io.github.protohommer.meshpaper.ui.SignalBars(io.github.protohommer.meshpaper.ui.signalBars(Signal.quality(n, now)), false)
                 }
-                if (n.num == me) { Spacer(Modifier.width(8.dp)); HudLabel("este nodo", color = io.github.protohommer.meshpaper.ui.theme.SigMe) }
+                if (n.num == me) {
+                    Spacer(Modifier.width(8.dp))
+                    if (bleRssi != null) { io.github.protohommer.meshpaper.ui.BleDots(bleRssi); Spacer(Modifier.width(8.dp)) }
+                    HudLabel("este nodo", color = io.github.protohommer.meshpaper.ui.theme.SigMe)
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     n.longName.ifEmpty { n.id }, style = MaterialTheme.typography.bodyMedium, color = HudTextDim,
