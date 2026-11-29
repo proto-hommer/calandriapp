@@ -280,7 +280,10 @@ fun App(vm: MeshViewModel) {
                                     onShowOnMap = { vm.focusNode.value = it; chat = null; tabName = Tab.MAP.name },
                                 )
                                 Tab.CHATS -> if (chat != null) {
-                                    Box(Modifier.navigationBarsPadding()) { ChatScreen(vm, chat!!, onBack = { chat = null }) }
+                                    Box(Modifier.navigationBarsPadding()) { ChatScreen(
+                                        vm, chat!!, onBack = { chat = null },
+                                        onCoord = { lat, lon -> vm.focusPoint.value = lat to lon; tabName = Tab.MAP.name },
+                                    ) }
                                 } else ChatsScreen(vm, onOpen = { chat = it })
                                 Tab.GROUP -> if (connected) GroupScreen(vm, onBack = { tabName = Tab.MAP.name })
                                 else Unit

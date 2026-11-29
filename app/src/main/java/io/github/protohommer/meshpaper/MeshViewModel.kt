@@ -430,6 +430,8 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Nodo a mostrar en el mapa, pedido desde la lista de nodos. */
     val focusNode = MutableStateFlow<Int?>(null)
+    /** Coordenadas tocadas en un mensaje: el mapa las centra con un pin (Coords.kt). */
+    val focusPoint = MutableStateFlow<Pair<Double, Double>?>(null)
 
     /** Mensajes sin leer por conversación desde la última notificación (para apilarlos). */
     private val notified = mutableMapOf<String, MutableList<Pair<String, String>>>()

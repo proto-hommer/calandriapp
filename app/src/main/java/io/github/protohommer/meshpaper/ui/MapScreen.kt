@@ -159,6 +159,8 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     var stack by remember { mutableStateOf<List<Int>>(emptyList()) } // nodos encimados con el elegido
     var selectedWpt by remember { mutableStateOf<Int?>(null) }
     var newWptAt by remember { mutableStateOf<GeoPoint?>(null) }
+    // Coordenadas tocadas en un mensaje: un pin hasta que se cierra la tarjeta.
+    var pointAt by remember { mutableStateOf<GeoPoint?>(null) }
     var showLayers by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(MapTiles.darkMap(context)) }
     val antennas by vm.antennas.collectAsState()
@@ -445,6 +447,17 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
         fitNav()
     }
 
+    val focusPt by vm.focusPoint.collectAsState()
+    LaunchedEffect(focusPt) {
+        val (lat, lon) = focusPt ?: return@LaunchedEffect
+        vm.focusPoint.value = null
+        val at = GeoPoint(lat, lon)
+        selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList()
+        pointAt = at
+        map.controller.setZoom(max(map.zoomLevelDouble, 15.0))
+        map.controller.setCenter(at)
+    }
+
     val focus by vm.focusNode.collectAsState()
     LaunchedEffect(focus) {
         val num = focus ?: return@LaunchedEffect
@@ -548,7 +561,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                 mv.overlays.clear()
                 mv.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
                     override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-                        selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList()
+                        selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList(); pointAt = null
                         return false
                     }
                     override fun longPressHelper(p: GeoPoint?): Boolean {
@@ -642,6 +655,15 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                             infoWindow = null; setOnClickListener { _, _, _ -> false }
                         })
                     }
+                }
+                pointAt?.let { p ->
+                    mv.overlays.add(Marker(mv).apply {
+                        position = p
+                        icon = waypointIcon(mv.context, "📍")
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        infoWindow = null
+                        setOnMarkerClickListener { _, _ -> true }
+                    })
                 }
                 for (w in activeWpts) {
                     mv.overlays.add(Marker(mv).apply {
@@ -755,6 +777,12 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
 
         val bottom = Modifier.align(Alignment.BottomStart).padding(bottom = bottomInset).padding(12.dp)
         when {
+            pointAt != null -> PointCard(
+                pointAt!!, fix, bottom,
+                onGo = { p -> pointAt = null; startNav(Nav.Target(null, null, "Punto del mensaje", p.latitude, p.longitude)) },
+                onSave = { p -> pointAt = null; newWptAt = p },
+                onClose = { pointAt = null },
+            )
             selectedNode != null && nodes[selectedNode] != null -> {
                 val n = nodes.getValue(selectedNode!!)
                 NodeCard(
@@ -1183,6 +1211,28 @@ private fun NodeCard(
     }
 }
 
+/** Las coordenadas de un mensaje: dónde quedan, a qué distancia, y qué hacer con ellas. */
+@Composable
+private fun PointCard(
+    p: GeoPoint, fix: Location?, modifier: Modifier,
+    onGo: (GeoPoint) -> Unit, onSave: (GeoPoint) -> Unit, onClose: () -> Unit,
+) {
+    HudPanel(modifier.width(280.dp), title = "Ubicación de un mensaje", onClose = onClose) {
+        HudLabel(String.format(java.util.Locale.US, "%.6f, %.6f", p.latitude, p.longitude))
+        if (fix != null) {
+            val (d, b) = PhoneLocation.distanceAndBearing(fix.latitude, fix.longitude, p.latitude, p.longitude)
+            Spacer(Modifier.padding(2.dp))
+            HudStat("Desde vos", "${PhoneLocation.formatDistance(d)} ${PhoneLocation.cardinal(b)}")
+        }
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { onGo(p) }) { Text("Ir", color = RouteColor, softWrap = false) }
+            TextButton(onClick = { onSave(p) }) { Text("Guardar como waypoint", softWrap = false) }
+            TextButton(onClick = onClose) { Text("Cerrar", softWrap = false) }
+        }
+    }
+}
+
 @Composable
 private fun WaypointCard(
     vm: MeshViewModel, w: Wpt, nodes: Map<Int, MeshNode>, fix: Location?, now: Long,
@@ -1206,7 +1256,7 @@ private fun WaypointCard(
             }
         }
         Spacer(Modifier.padding(2.dp))
-        HudLabel("%.5f, %.5f".format(w.lat, w.lon))
+        HudLabel(String.format(java.util.Locale.US, "%.5f, %.5f", w.lat, w.lon))
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { confirm = true }) {
@@ -1376,7 +1426,7 @@ private fun NewWaypointDialog(vm: MeshViewModel, at: GeoPoint, onDone: () -> Uni
         title = { Text("Nuevo waypoint") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                HudLabel("%.5f, %.5f".format(at.latitude, at.longitude))
+                HudLabel(String.format(java.util.Locale.US, "%.5f, %.5f", at.latitude, at.longitude))
                 OutlinedTextField(
                     value = name, singleLine = true, label = { Text("Nombre") },
                     onValueChange = { name = Wpt.fitBytes(it, Wpt.MAX_NAME) },

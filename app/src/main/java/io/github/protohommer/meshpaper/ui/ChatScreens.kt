@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.withLink
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -128,7 +129,7 @@ fun ChatsScreen(vm: MeshViewModel, onOpen: (String) -> Unit) {
 }
 
 @Composable
-fun ChatScreen(vm: MeshViewModel, conv: String, onBack: () -> Unit) {
+fun ChatScreen(vm: MeshViewModel, conv: String, onBack: () -> Unit, onCoord: (Double, Double) -> Unit = { _, _ -> }) {
     val all by vm.messages.collectAsState()
     val nodes by vm.nodes.collectAsState()
     val msgs = all.filter { it.conv == conv }
@@ -161,6 +162,7 @@ fun ChatScreen(vm: MeshViewModel, conv: String, onBack: () -> Unit) {
                     onReply = { replying = m },
                     quote = m.replyTo?.let { quoted?.let { q -> nameOf(q) to q.text } ?: (null to "un mensaje que no está acá") },
                     onQuote = quoted?.let { q -> { scope.launch { list.animateScrollToItem(msgs.indexOf(q).coerceAtLeast(0)) } } },
+                    onCoord = onCoord,
                 )
             }
         }
@@ -247,6 +249,7 @@ private fun Bubble(
     m: ChatMsg, sender: String?, onRetry: () -> Unit,
     onReply: () -> Unit, quote: Pair<String?, String>?, onQuote: (() -> Unit)?,
     senderColor: Color? = null,
+    onCoord: (Double, Double) -> Unit = { _, _ -> },
 ) {
     val me = io.github.protohommer.meshpaper.ui.theme.SigMe
     val bg = if (m.mine) me.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceVariant
@@ -300,7 +303,7 @@ private fun Bubble(
                     }
                 }
             }
-            Text(m.text, color = fg, style = MaterialTheme.typography.bodyLarge)
+            CoordText(m.text, fg, onCoord)
             val status = when (m.status) {
                 MsgStatus.RECEIVED -> ""
                 MsgStatus.SENDING -> if (m.attempt > 1) " · reintentando…" else " · enviando…"
@@ -316,4 +319,36 @@ private fun Bubble(
             )
         }
     }
+}
+
+
+/**
+ * El texto del mensaje con las coordenadas subrayadas en cian: tocarlas lleva al mapa (mesh/Coords.kt).
+ * El resto del globo sigue igual (toque largo = responder).
+ */
+@Composable
+private fun CoordText(text: String, fg: Color, onCoord: (Double, Double) -> Unit) {
+    val hits = remember(text) { io.github.protohommer.meshpaper.mesh.Coords.find(text) }
+    if (hits.isEmpty()) {
+        Text(text, color = fg, style = MaterialTheme.typography.bodyLarge)
+        return
+    }
+    val link = androidx.compose.ui.text.TextLinkStyles(
+        androidx.compose.ui.text.SpanStyle(
+            color = io.github.protohommer.meshpaper.ui.theme.SigMe,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+        )
+    )
+    val annotated = androidx.compose.ui.text.buildAnnotatedString {
+        var i = 0
+        for (h in hits) {
+            append(text.substring(i, h.start))
+            withLink(androidx.compose.ui.text.LinkAnnotation.Clickable("coord", link) { onCoord(h.lat, h.lon) }) {
+                append(text.substring(h.start, h.end))
+            }
+            i = h.end
+        }
+        append(text.substring(i))
+    }
+    Text(annotated, color = fg, style = MaterialTheme.typography.bodyLarge)
 }
