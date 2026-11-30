@@ -30,6 +30,7 @@ import io.github.protohommer.meshpaper.mesh.MsgStatus
 import io.github.protohommer.meshpaper.mesh.PhoneLocation
 import io.github.protohommer.meshpaper.mesh.TrackPoint
 import io.github.protohommer.meshpaper.mesh.TrackStore
+import io.github.protohommer.meshpaper.mesh.TraceRoute
 import io.github.protohommer.meshpaper.mesh.WaypointStore
 import io.github.protohommer.meshpaper.mesh.Wpt
 import android.location.Location
@@ -1205,6 +1206,82 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** El último traceroute pedido: a quién, y cómo va (esperando, con el camino, o con el error). */
+    data class Trace(
+        val target: Int,
+        val packetId: Int,
+        val sentAt: Long,
+        val path: TraceRoute.Path? = null,
+        val error: String? = null,
+        val doneAt: Long? = null,
+    ) {
+        val waiting get() = path == null && error == null
+    }
+
+    private val _trace = MutableStateFlow<Trace?>(null)
+    val trace: StateFlow<Trace?> = _trace
+    private var traceTimeout: Job? = null
+
+    /**
+     * Traza la ruta hasta un nodo (TRACEROUTE_APP con want_response, como la app oficial). Gasta aire
+     * en toda la red: uno a la vez, y el firmware no deja más de uno cada 30 s. Devuelve null si salió,
+     * o por qué no.
+     */
+    fun traceRoute(num: Int): String? {
+        val me = _myNodeNum.value ?: return "Sin conexión con el nodo."
+        if (BuildConfig.DEMO || link.value != LinkState.Connected) return "Sin conexión con el nodo."
+        if (num == me) return "Es tu propio nodo."
+        val now = System.currentTimeMillis()
+        _trace.value?.let { t ->
+            if (t.waiting) return "Ya hay una ruta en curso: esperá la respuesta."
+            val wait = TraceRoute.MIN_INTERVAL_MS - (now - t.sentAt)
+            if (wait > 0) return "El nodo deja trazar una ruta cada 30 s: probá en ${(wait + 999) / 1000} s."
+        }
+        val id = newPacketId()
+        val packet = MeshPacket.newBuilder()
+            .setTo(num)
+            .setId(id)
+            .setChannel(_nodes.value[num]?.channel ?: 0)
+            .setDecoded(
+                MeshProtos.Data.newBuilder().setPortnum(PortNum.TRACEROUTE_APP)
+                    .setPayload(MeshProtos.RouteDiscovery.getDefaultInstance().toByteString()).setWantResponse(true),
+            )
+            .build()
+        _trace.value = Trace(num, id, now)
+        traceTimeout?.cancel()
+        traceTimeout = viewModelScope.launch {
+            delay(TraceRoute.TIMEOUT_MS)
+            _trace.update { t -> if (t?.packetId == id && t.waiting) t.copy(error = "No contestó.", doneAt = System.currentTimeMillis()) else t }
+        }
+        viewModelScope.launch {
+            runCatching { ble.send(ToRadio.newBuilder().setPacket(packet).build()) }.onFailure {
+                traceFailed(id, "No se pudo mandar.")
+            }
+        }
+        return null
+    }
+
+    /** Borra el resultado (deja de dibujarse en el mapa). */
+    fun clearTrace() {
+        if (_trace.value?.waiting == true) return
+        _trace.value = null
+    }
+
+    private fun traceFailed(id: Int, why: String) {
+        _trace.update { t -> if (t?.packetId == id && t.waiting) t.copy(error = why, doneAt = System.currentTimeMillis()) else t }
+        if (_trace.value?.packetId == id) traceTimeout?.cancel()
+    }
+
+    private fun onTraceroute(p: MeshPacket) {
+        val t = _trace.value ?: return
+        // Aunque ya se haya dado por fallado (un error de ruteo o el tiempo): si la respuesta llega, vale.
+        if (p.decoded.requestId != t.packetId || t.path != null) return
+        val me = _myNodeNum.value ?: return
+        val r = try { MeshProtos.RouteDiscovery.parseFrom(p.decoded.payload) } catch (e: Exception) { return }
+        traceTimeout?.cancel()
+        _trace.value = t.copy(path = TraceRoute.parse(r, me, t.target), error = null, doneAt = System.currentTimeMillis())
+    }
+
     /** Miembros del grupo que todavía no son favoritos del nodo conectado. */
     fun groupNotFavorite(): List<MeshNode> {
         val me = _myNodeNum.value
@@ -1431,6 +1508,14 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     private fun onRouting(p: MeshPacket) {
         val reqId = p.decoded.requestId
         if (reqId == 0) return
+        _trace.value?.takeIf { it.packetId == reqId && it.waiting }?.let {
+            // El firmware le pone want_ack al traceroute: si no llega, avisa con un error de ruteo.
+            val r = try { Routing.parseFrom(p.decoded.payload) } catch (e: Exception) { return }
+            if (r.variantCase == Routing.VariantCase.ERROR_REASON && r.errorReason != Routing.Error.NONE) {
+                traceFailed(reqId, routingErrorText(r.errorReason))
+            }
+            return
+        }
         val m = _messages.value.firstOrNull { it.mine && it.id == reqId } ?: return
         val r = try { Routing.parseFrom(p.decoded.payload) } catch (e: Exception) { return }
         if (r.variantCase != Routing.VariantCase.ERROR_REASON) return
@@ -1692,6 +1777,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             PortNum.POSITION_APP -> onPosition(p)
             PortNum.WAYPOINT_APP -> onWaypoint(p)
             PortNum.ADMIN_APP -> onAdmin(p)
+            PortNum.TRACEROUTE_APP -> onTraceroute(p)
             else -> if (p.decoded.portnumValue == Calandria.PORT) onCalandria(p)
         }
         val from = p.from

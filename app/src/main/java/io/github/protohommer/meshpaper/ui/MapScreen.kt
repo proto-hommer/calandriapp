@@ -134,6 +134,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     val measurements by vm.measurements.collectAsState()
     val waypoints by vm.waypoints.collectAsState()
     val fix by vm.myFix.collectAsState()
+    val trace by vm.trace.collectAsState()
     val hasGroup = remember(channels) { vm.hasPrivateGroup() }
 
     var showOthers by remember { mutableStateOf(true) }
@@ -614,6 +615,30 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         infoWindow = null
                         setOnClickListener { _, _, _ -> false }
                     })
+                }
+                // Ruta trazada hasta el nodo de la ficha abierta: cada salto con el color de su SNR; la
+                // ida llena y la vuelta punteada. Los repetidores sin posición (o sin anotar) se saltean.
+                trace?.takeIf { it.target == selectedNode }?.path?.let { path ->
+                    fun draw(hops: List<io.github.protohommer.meshpaper.mesh.TraceRoute.Hop>, dashed: Boolean) {
+                        var prev: GeoPoint? = null
+                        for (h in hops) {
+                            val at = h.num?.let { nodeCenter(it) } ?: continue
+                            val from = prev
+                            prev = at
+                            if (from == null) continue
+                            mv.overlays.add(Polyline(mv).apply {
+                                setPoints(listOf(from, at))
+                                outlinePaint.color = io.github.protohommer.meshpaper.mesh.TraceRoute.tone(h.snrDb).color().toArgb()
+                                outlinePaint.strokeWidth = dpPx(mv.context, if (dashed) 2.5f else 4f)
+                                outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                                if (dashed) outlinePaint.pathEffect = DashPathEffect(floatArrayOf(dpPx(mv.context, 6f), dpPx(mv.context, 5f)), 0f)
+                                isGeodesic = true
+                                infoWindow = null; setOnClickListener { _, _, _ -> false }
+                            })
+                        }
+                    }
+                    draw(path.towards, dashed = false)
+                    path.back?.let { draw(it, dashed = true) }
                 }
                 nav?.let { s ->
                     val here = fix?.let { GeoPoint(it.latitude, it.longitude) }
@@ -1189,6 +1214,7 @@ private fun NodeCard(
                     }
                 }
                 asked?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = HudTextDim) }
+                TraceSection(vm, n.num, me)
             }
         }
         }
@@ -1209,6 +1235,69 @@ private fun NodeCard(
             dismissButton = { TextButton(onClick = { askForget = false }) { Text("Cancelar") } },
         )
     }
+}
+
+/**
+ * Trazar la ruta hasta un nodo: por quién pasa la ida y la vuelta, y con qué SNR llegó cada salto.
+ * El camino se dibuja en el mapa mientras la ficha está abierta.
+ */
+@Composable
+private fun TraceSection(vm: MeshViewModel, num: Int, me: Int?) {
+    val trace by vm.trace.collectAsState()
+    val nodes by vm.nodes.collectAsState()
+    val t = trace?.takeIf { it.target == num }
+    var why by remember(num) { mutableStateOf<String?>(null) }
+    // Contador propio mientras espera (el reloj de la pantalla avanza cada 30 s).
+    var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(t?.packetId, t?.waiting) {
+        while (t?.waiting == true) { tick = System.currentTimeMillis(); delay(1000) }
+    }
+    val small = MaterialTheme.typography.bodySmall
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            when {
+                why != null -> why!!
+                t == null -> "Ruta: por qué repetidores pasa y cómo se oye cada salto."
+                t.waiting -> "Trazando la ruta… ${((tick - t.sentAt) / 1000).coerceAtLeast(0)} s"
+                t.path == null -> "Ruta: ${t.error}"
+                else -> {
+                    val hops = t.path.towards.size - 2
+                    val secs = ((t.doneAt ?: t.sentAt) - t.sentAt) / 1000
+                    (if (hops == 0) "Directo" else "$hops ${if (hops == 1) "repetidor" else "repetidores"}") + " · contestó en $secs s"
+                }
+            },
+            style = small, color = HudTextDim, modifier = Modifier.weight(1f),
+        )
+        if (t?.waiting != true) TextButton(onClick = { why = vm.traceRoute(num) }) {
+            Text(if (t == null) "Trazar ruta" else "Otra vez", color = HudText, fontWeight = FontWeight.Normal, softWrap = false)
+        }
+    }
+    val path = t?.path ?: return
+    fun name(n: Int?): String = when (n) {
+        null -> "?"
+        me -> "VOS"
+        else -> nodes[n]?.shortName?.ifEmpty { null } ?: "!%04x".format(n and 0xffff)
+    }
+    @Composable
+    fun line(label: String, hops: List<io.github.protohommer.meshpaper.mesh.TraceRoute.Hop>) {
+        val text = androidx.compose.ui.text.buildAnnotatedString {
+            append("$label ")
+            hops.forEachIndexed { i, h ->
+                if (i > 0) append(" → ")
+                append(name(h.num))
+                if (i > 0) {
+                    val tone = io.github.protohommer.meshpaper.mesh.TraceRoute.tone(h.snrDb)
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = tone.color()))
+                    append(h.snrDb?.let { " %.1f".format(it) } ?: " ?")
+                    pop()
+                }
+            }
+        }
+        Text(text, style = small.copy(fontFamily = io.github.protohommer.meshpaper.ui.theme.MonoValue.fontFamily), color = HudText)
+    }
+    line("Ida:", path.towards)
+    path.back?.let { line("Vuelta:", it) } ?: Text("La vuelta no vino anotada (firmware viejo en el destino).", style = small, color = HudTextDim)
+    Text("SNR en dB de quien recibió cada salto. \"?\" = un repetidor que no se anota.", style = small, color = HudTextDim)
 }
 
 /** Las coordenadas de un mensaje: dónde quedan, a qué distancia, y qué hacer con ellas. */
