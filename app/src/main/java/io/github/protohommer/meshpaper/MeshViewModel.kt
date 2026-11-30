@@ -1009,12 +1009,14 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                 .mapNotNull { it.toLongOrNull(16)?.toInt() }.toSet()
             // Hasta la 2.3: un solo grupo, guardado sin huella. Pasa a ser el del grupo que era.
             if (legacyId == fp) set = set + loadGroup(me)
+            // Lo que probaron tus otros nodos con el mismo grupo también vale: la prueba es la clave.
+            set = set + loadShared(fp) - me
             // Los mensajes guardados de ese canal también prueban que el emisor tiene la clave.
             set = set + _messages.value
                 .filter { !it.mine && it.conv == Conv.Channel(ch.index).key && it.time >= since && it.from != me }
                 .map { it.from }
             m[fp] = set
-            if (set.isNotEmpty()) saveMembers(me, fp, set)
+            if (set.isNotEmpty()) { saveMembers(me, fp, set); addShared(fp, set) }
         }
         groupMembers = m
         groupNums = groups.flatMap { m[Group.fingerprint(it.settings)].orEmpty() }.toSet()
@@ -1030,6 +1032,38 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun saveMembers(me: Int, fp: String, set: Set<Int>) {
         prefs.edit().putStringSet(memberKey(me, fp), set.map { "%08x".format(it) }.toSet()).apply()
+    }
+
+    /**
+     * Miembros de un grupo para todos los nodos de esta app, no solo el conectado: un paquete
+     * descifrado con la clave del grupo prueba que el emisor la tiene, lo haya oído el nodo que
+     * sea. Así un nodo recién conectado (o recién flasheado) arranca con el grupo completo.
+     */
+    private fun sharedKey(fp: String) = "groupshared:$fp"
+
+    private fun loadShared(fp: String): Set<Int> {
+        val key = sharedKey(fp)
+        val raw = prefs.getStringSet(key, null) ?: run {
+            // Primera vez con esta versión: se juntan los miembros que tenía cada nodo con ese grupo.
+            val suffix = ":$fp"
+            val all = prefs.all.filterKeys { it.startsWith("groupm:") && it.endsWith(suffix) }
+                .values.flatMap { (it as? Set<*>).orEmpty().filterIsInstance<String>() }.toSet()
+            prefs.edit().putStringSet(key, all).apply()
+            all
+        }
+        return raw.mapNotNull { it.toLongOrNull(16)?.toInt() }.toSet()
+    }
+
+    private fun addShared(fp: String, nums: Set<Int>) {
+        val now = loadShared(fp)
+        if (now.containsAll(nums)) return
+        prefs.edit().putStringSet(sharedKey(fp), (now + nums).map { "%08x".format(it) }.toSet()).apply()
+    }
+
+    private fun removeShared(fp: String, nums: Set<Int>) {
+        val now = loadShared(fp)
+        if (now.none { it in nums }) return
+        prefs.edit().putStringSet(sharedKey(fp), (now - nums).map { "%08x".format(it) }.toSet()).apply()
     }
 
     private fun groupKey(me: Int) = "group:%08x".format(me)
@@ -1054,6 +1088,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         groupMembers = groupMembers + (fp to now)
         groupNums = groupNums + num
         saveMembers(me, fp, now)
+        addShared(fp, setOf(num))
     }
 
     /**
@@ -1131,6 +1166,8 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             groupMembers = groupMembers.mapValues { (fp, set) ->
                 (set - gone).also { if (it.size != set.size) saveMembers(me, fp, it) }
             }
+            // Olvidado (fantasma, duplicado): tampoco cuenta para los otros nodos.
+            for (fp in groupMembers.keys) removeShared(fp, gone)
             groupNums = groupNums - gone
         }
         return list.size
