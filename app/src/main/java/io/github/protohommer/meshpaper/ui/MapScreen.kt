@@ -628,7 +628,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                             if (from == null) continue
                             mv.overlays.add(Polyline(mv).apply {
                                 setPoints(listOf(from, at))
-                                outlinePaint.color = io.github.protohommer.meshpaper.mesh.TraceRoute.tone(h.snrDb).color().toArgb()
+                                outlinePaint.color = snrColor(h.snrDb).toArgb()
                                 outlinePaint.strokeWidth = dpPx(mv.context, if (dashed) 2.5f else 4f)
                                 outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
                                 if (dashed) outlinePaint.pathEffect = DashPathEffect(floatArrayOf(dpPx(mv.context, 6f), dpPx(mv.context, 5f)), 0f)
@@ -1286,8 +1286,7 @@ private fun TraceSection(vm: MeshViewModel, num: Int, me: Int?) {
                 if (i > 0) append(" → ")
                 append(name(h.num))
                 if (i > 0) {
-                    val tone = io.github.protohommer.meshpaper.mesh.TraceRoute.tone(h.snrDb)
-                    pushStyle(androidx.compose.ui.text.SpanStyle(color = tone.color()))
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = snrColor(h.snrDb)))
                     append(h.snrDb?.let { " %.1f".format(it) } ?: " ?")
                     pop()
                 }
@@ -1297,8 +1296,21 @@ private fun TraceSection(vm: MeshViewModel, num: Int, me: Int?) {
     }
     line("Ida:", path.towards)
     path.back?.let { line("Vuelta:", it) } ?: Text("La vuelta no vino anotada (firmware viejo en el destino).", style = small, color = HudTextDim)
-    Text("SNR en dB de quien recibió cada salto. \"?\" = un repetidor que no se anota.", style = small, color = HudTextDim)
+    Text(
+        "SNR en dB de quien recibió cada salto: verde bueno (−5 o más), amarillo justo (hasta −12), rojo flojo. " +
+            "\"?\" = un repetidor que no se anota.",
+        style = small, color = HudTextDim,
+    )
 }
+
+/** Verde, amarillo o rojo según el SNR de un salto (gris si no se sabe). */
+private fun snrColor(db: Float?): androidx.compose.ui.graphics.Color =
+    when (io.github.protohommer.meshpaper.mesh.TraceRoute.quality(db)) {
+        io.github.protohommer.meshpaper.mesh.TraceRoute.Quality.GOOD -> io.github.protohommer.meshpaper.ui.theme.SnrGood
+        io.github.protohommer.meshpaper.mesh.TraceRoute.Quality.FAIR -> io.github.protohommer.meshpaper.ui.theme.SnrFair
+        io.github.protohommer.meshpaper.mesh.TraceRoute.Quality.BAD -> io.github.protohommer.meshpaper.ui.theme.SnrBad
+        io.github.protohommer.meshpaper.mesh.TraceRoute.Quality.UNKNOWN -> HudTextDim
+    }
 
 /** Las coordenadas de un mensaje: dónde quedan, a qué distancia, y qué hacer con ellas. */
 @Composable

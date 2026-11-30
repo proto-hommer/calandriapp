@@ -35,4 +35,13 @@ class TraceRouteTest {
         val r = RouteDiscovery.newBuilder().addSnrTowards(10).build()
         assertNull(TraceRoute.parse(r, me, dest).back)
     }
+
+    @Test fun calidad() {
+        assertEquals(TraceRoute.Quality.GOOD, TraceRoute.quality(6.25f))
+        assertEquals(TraceRoute.Quality.GOOD, TraceRoute.quality(-5f))
+        assertEquals(TraceRoute.Quality.FAIR, TraceRoute.quality(-5.25f))
+        assertEquals(TraceRoute.Quality.FAIR, TraceRoute.quality(-12f))
+        assertEquals(TraceRoute.Quality.BAD, TraceRoute.quality(-12.25f))
+        assertEquals(TraceRoute.Quality.UNKNOWN, TraceRoute.quality(null))
+    }
 }

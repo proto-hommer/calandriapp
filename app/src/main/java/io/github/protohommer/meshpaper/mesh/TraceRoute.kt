@@ -39,13 +39,14 @@ object TraceRoute {
         return Path(towards, back)
     }
 
-    /** Calidad de un salto por su SNR (LoRa decodifica hasta unos -20 dB en LongFast). */
-    fun tone(snrDb: Float?): Tone = when {
-        snrDb == null -> Tone.MUTE
-        snrDb >= 0f -> Tone.GOOD
-        snrDb >= -7f -> Tone.FAIR
-        snrDb >= -13f -> Tone.POOR
-        else -> Tone.WEAK
+    /** Calidad de un salto por su SNR. LongFast decodifica hasta unos -17 dB (los mismos cortes en la base). */
+    enum class Quality { GOOD, FAIR, BAD, UNKNOWN }
+
+    fun quality(snrDb: Float?): Quality = when {
+        snrDb == null -> Quality.UNKNOWN
+        snrDb >= -5f -> Quality.GOOD
+        snrDb >= -12f -> Quality.FAIR
+        else -> Quality.BAD
     }
 
     private fun hops(from: Int, mid: List<Int>, snr: List<Int>, to: Int): List<Hop> {

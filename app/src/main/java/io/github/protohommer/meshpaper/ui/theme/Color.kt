@@ -25,6 +25,8 @@ data class Palette(
     val me: Color,
     /** Bordes de controles (campos, botones con borde): un poco más visibles que [line]. */
     val control: Color,
+    /** Señal de un salto del traceroute: el único verde / amarillo / rojo de la app. */
+    val snrGood: Color, val snrFair: Color, val snrBad: Color,
 )
 
 val NightPalette = Palette(
@@ -34,6 +36,7 @@ val NightPalette = Palette(
     good = Color(0xFFF1F3F5), fair = Color(0xFFFF7A2F), poor = Color(0xFF8A949E), weak = Color(0xFFFF7A2F),
     relay = Color(0xFFA898E6), mute = Color(0xFF5E6873), fixed = Color(0xFFC2C9D1),
     me = Color(0xFF5CE1E6), control = Color(0xFF2A323C),
+    snrGood = Color(0xFF4ADE80), snrFair = Color(0xFFFACC15), snrBad = Color(0xFFFF4D5E),
 )
 
 /** Día: la misma lógica sobre claro, para leer al sol. */
@@ -44,6 +47,7 @@ val DayPalette = Palette(
     good = Color(0xFF14181D), fair = Color(0xFFC2410C), poor = Color(0xFF6A747F), weak = Color(0xFFD9531A),
     relay = Color(0xFF6B55C9), mute = Color(0xFF8A939D), fixed = Color(0xFF3E4650),
     me = Color(0xFF08777D), control = Color(0xFFC3C9D0),
+    snrGood = Color(0xFF15803D), snrFair = Color(0xFFA16207), snrBad = Color(0xFFC81E3A),
 )
 
 /** Modo elegido en Ajustes → Apariencia. AUTO sigue al sistema (tema oscuro del teléfono). */
@@ -103,6 +107,9 @@ val NeonCopper: Color get() = p.copper
 val NeonGreen: Color get() = p.green
 
 // Estado de los nodos en el mapa y en la lista.
+val SnrGood: Color get() = p.snrGood
+val SnrFair: Color get() = p.snrFair
+val SnrBad: Color get() = p.snrBad
 val SigGood: Color get() = p.good     // directo o 1 salto
 val SigFair: Color get() = p.fair     // 2 a 3 saltos
 val SigPoor: Color get() = p.poor     // 4 a 5 saltos
