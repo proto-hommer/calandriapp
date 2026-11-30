@@ -3,7 +3,7 @@
 **Una app Android chica y propia para usar nodos Meshtastic en el campo: mensajes, mapa offline y
 seguimiento de un grupo cerrado, sin cuentas, sin nube y sin internet.**
 
-Versión **2.4.3** | Android 8 o más nuevo | *powered by Meshtastic®*
+Versión **2.4.4** | Android 8 o más nuevo | *powered by Meshtastic®*
 
 [![Descargar APK](https://img.shields.io/github/v/release/proto-hommer/calandriapp?label=descargar%20APK&color=2ea44f)](https://github.com/proto-hommer/calandriapp/releases/latest)
 
@@ -184,7 +184,7 @@ leyenda de abajo a la izquierda se puede achicar.
 
 Tocás un nodo y aparece su ficha: hace cuánto se lo oyó, el enlace (saltos o SNR), la batería, a qué
 distancia y en qué dirección está, su rastro y el modelo de placa. Desde ahí le escribís, vas hacia él
-(**IR**), ves el perfil del terreno, cargás los datos de su antena lo marcás como **favorito** (☆ Fav) en tu nodo, o lo **ocultás un minuto** ("Ocultar 1 min") si te tapa lo que querés mostrar en el mapa. Los favoritos importan en el rol **Base**: el nodo les da prioridad a sus mensajes. En la pestaña **Nodos** está la
+(**IR**), ves el perfil del terreno, cargás los datos de su antena lo marcás como **favorito** (☆ Fav) en tu nodo, o lo **ocultás un minuto** ("Ocultar 1 min") si te tapa lo que querés mostrar en el mapa. En **Más → Trazar ruta** ves por qué repetidores pasa la ida y la vuelta hasta ese nodo y con qué señal (SNR) se oyó cada salto; el camino se dibuja en el mapa. Los favoritos importan en el rol **Base**: el nodo les da prioridad a sus mensajes. En la pestaña **Nodos** está la
 misma información en lista: primero los del grupo y después los repetidores y otros. Mantené apretado
 un nodo de la lista para verlo en el mapa. Los waypoints tienen su propia ficha (quién lo puso, si vence,
 a qué distancia está) y también se puede ir hacia ellos; se crean con un toque largo en el mapa.
@@ -330,7 +330,7 @@ sin cuentas, sin nube ni servicios de Google: todo queda en el teléfono.
 <a id="descargar-e-instalar"></a>
 <p><img src="docs/img/titulos/descargar-e-instalar.png" alt="Descargar e instalar" width="100%"/></p>
 
-1. Bajá el `CalandriApp-2.4.3.apk` de la [última versión](https://github.com/proto-hommer/calandriapp/releases/latest).
+1. Bajá el `CalandriApp-2.4.4.apk` de la [última versión](https://github.com/proto-hommer/calandriapp/releases/latest).
 2. Abrilo en el celular. Android va a pedir permiso para **instalar apps de origen desconocido**:
    dáselo al navegador o al gestor de archivos con el que lo abriste.
 3. Abrí CalandriApp, dale los permisos de **Bluetooth** y **ubicación**, tocá **BUSCAR** y
