@@ -41,7 +41,8 @@ fun boardName(info: Calandria.Info?, hw: HardwareModel?): String? =
 /** "fw 2.8.3 · al día" / "hay una versión nueva", contra la última publicada en GitHub. */
 @Composable
 fun CalandriaFirmware(info: Calandria.Info, showLink: Boolean = true) {
-    val latest by Calandria.latest.collectAsState()
+    val all by Calandria.latest.collectAsState()
+    val latest = Calandria.latestFor(info, all)
     // Al mirar la versión, volver a consultar si pasó rato (la app puede llevar días abierta)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) {

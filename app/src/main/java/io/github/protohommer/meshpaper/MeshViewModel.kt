@@ -1927,7 +1927,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         if (BuildConfig.DEMO || link.value != LinkState.Connected) return
         val me = _myNodeNum.value ?: return
         val info = _calandria.value[me] ?: return
-        val r = Calandria.latest.value ?: return
+        val r = Calandria.latestFor(info, Calandria.latest.value) ?: return
         // Un build más nuevo que el publicado compara por commit en el nodo y diría "hay <vieja>": no avisar
         if (Calandria.newerThanLatest(info, r)) return
         val text = "CALANDRIA/1;latest=${r.tag};commit=${r.commit}"
@@ -1943,7 +1943,9 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun maybeAskIdentity(n: MeshNode) {
-        if (n.hw == MeshProtos.HardwareModel.PRIVATE_HW && n.channel == 0 && n.num !in _calandria.value) askIdentity(n.num)
+        // El MK1 dice PRIVATE_HW; el MK2 se anuncia como XIAO S3 (la app oficial lo reconoce así).
+        val maybe = n.hw == MeshProtos.HardwareModel.PRIVATE_HW || n.hw == MeshProtos.HardwareModel.SEEED_XIAO_S3
+        if (maybe && n.channel == 0 && n.num !in _calandria.value) askIdentity(n.num)
     }
 
     // ---------- Mensajes rápidos (canned messages del nodo) ----------

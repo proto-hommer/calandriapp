@@ -29,5 +29,16 @@ class CalandriaInfoTest {
     @Test fun shortTags() {
         assertEquals("0.6.0", Calandria.shortTag("calandria-0.6.0"))
         assertEquals("ws154.5", Calandria.shortTag("v2.8.3-ws154.5"))
+        assertEquals("0.1.0", Calandria.shortTag("calandria-mk2-0.1.0"))
+    }
+
+    @Test fun cadaModeloContraSuRepo() {
+        val mk1 = Calandria.Info("Calandria MK1 epaper", "2.8.3.cbaea64", "calandria-mk1-epaper", 0, "0.9.3")
+        val mk2 = Calandria.Info("Calandria MK2", "2.8.3.cbaea64", "calandria-mk2", 0, "0.1.0")
+        assertEquals(Calandria.REPO_MK1, Calandria.repoOf(mk1))
+        assertEquals(Calandria.REPO_MK2, Calandria.repoOf(mk2))
+        val r2 = Calandria.Release("calandria-mk2-0.1.0", "cbaea64668b0", "")
+        assertEquals(true, Calandria.upToDate(mk2, r2))
+        assertEquals(false, Calandria.upToDate(mk2.copy(ver = "0.0.9"), r2))
     }
 }

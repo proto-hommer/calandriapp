@@ -49,49 +49,75 @@ object Calandria {
     fun decode(s: String): Info? = s.split('\u001f').takeIf { it.size == 4 || it.size == 5 }
         ?.let { Info(it[0], it[1], it[2], it[3].toLongOrNull() ?: 0, it.getOrElse(4) { "" }) }
 
-    /** Nombre corto de un release: "calandria-0.6.0" → "0.6.0"; los viejos "v2.8.3-ws154.5" → "ws154.5". */
+    /**
+     * Nombre corto de un release: "calandria-0.6.0" → "0.6.0", "calandria-mk2-0.1.0" → "0.1.0";
+     * los viejos "v2.8.3-ws154.5" → "ws154.5".
+     */
     fun shortTag(tag: String): String =
-        if (tag.startsWith("calandria-")) tag.removePrefix("calandria-") else tag.substringAfterLast('-')
+        TAG_RE.matchEntire(tag)?.groupValues?.get(1) ?: tag.substringAfterLast('-')
+
+    private val TAG_RE = Regex("calandria-(?:mk[0-9]+-)?(.+)")
+
+    /** Cada modelo publica en su repo: el MK1 en calandria-mk1-epaper, el MK2 en calandria-mk2. */
+    const val REPO_MK1 = "proto-hommer/calandria-mk1-epaper"
+    const val REPO_MK2 = "proto-hommer/calandria-mk2"
+    private val REPOS = listOf(REPO_MK1, REPO_MK2)
+
+    fun repoOf(i: Info): String = if (i.env.startsWith("calandria-mk2")) REPO_MK2 else REPO_MK1
+
+    /** El último release del repo de ese nodo, si ya se consultó. */
+    fun latestFor(i: Info, all: Map<String, Release>): Release? = all[repoOf(i)]
 
     // ---------- Última versión publicada del firmware ----------
 
     data class Release(val tag: String, val commit: String, val url: String)
 
-    private val _latest = MutableStateFlow<Release?>(null)
-    /** La última versión publicada en GitHub, si ya se consultó. */
-    val latest: StateFlow<Release?> = _latest
+    private val _latest = MutableStateFlow<Map<String, Release>>(emptyMap())
+    /** La última versión publicada en GitHub de cada repo (ver [latestFor]), las que ya se consultaron. */
+    val latest: StateFlow<Map<String, Release>> = _latest
     /** Cuándo se consultó por última vez con éxito (ms). La app puede quedar viva días: se vuelve a mirar. */
     private var checkedAt = 0L
     private const val RECHECK_MS = 30 * 60 * 1000L
-
-    private const val REPO = "https://api.github.com/repos/proto-hommer/calandria-mk1-epaper"
 
     /** Consulta GitHub (sin datos del usuario ni del nodo), como mucho cada 30 min. */
     suspend fun checkLatest() {
         val now = System.currentTimeMillis()
         if (checkedAt != 0L && now - checkedAt < RECHECK_MS) return
         checkedAt = now
-        try {
-            val found = withContext(Dispatchers.IO) {
-                try {
-                    val rel = JSONObject(get("$REPO/releases/latest"))
-                    val tag = rel.optString("tag_name").takeIf { it.isNotEmpty() } ?: return@withContext null
-                    val sha = JSONObject(get("$REPO/commits/$tag")).optString("sha")
-                    if (sha.length < 7) null else Release(tag, sha, rel.optString("html_url"))
-                } catch (e: Exception) {
-                    // Límite de la API (datos móviles con IP compartida): las páginas web no lo tienen.
-                    if (!io.github.protohommer.meshpaper.GitHubWeb.isRateLimit(e)) throw e
-                    val repo = "proto-hommer/calandria-mk1-epaper"
-                    val tag = io.github.protohommer.meshpaper.GitHubWeb.latestTag(repo) ?: return@withContext null
-                    val sha = io.github.protohommer.meshpaper.GitHubWeb.tagCommit(repo, tag) ?: return@withContext null
-                    Release(tag, sha, "https://github.com/$repo/releases/tag/$tag")
-                }
+        var failed = false
+        for (repo in REPOS) {
+            try {
+                val found = withContext(Dispatchers.IO) { fetchLatest(repo) }
+                if (found != null) _latest.value = _latest.value + (repo to found) else failed = true // queda la anterior
+            } catch (e: Exception) {
+                failed = true
+                Log.w("Calandria", "no pude consultar la última versión de $repo: ${e.message}")
             }
-            if (found != null) _latest.value = found else checkedAt = 0L // sin respuesta: queda la anterior
-        } catch (e: Exception) {
-            checkedAt = 0L // otro intento la próxima vez
-            Log.w("Calandria", "no pude consultar la última versión: ${e.message}")
         }
+        if (failed) checkedAt = 0L // otro intento la próxima vez
+    }
+
+    private fun fetchLatest(repo: String): Release? = try {
+        val api = "https://api.github.com/repos/$repo"
+        val rel = try {
+            JSONObject(get("$api/releases/latest"))
+        } catch (e: IllegalStateException) {
+            // Sin release "latest" (el MK2 por ahora solo tiene pre-releases): el publicado más nuevo.
+            if (e.message?.endsWith("404") != true) throw e
+            val list = org.json.JSONArray(get("$api/releases?per_page=20"))
+            (0 until list.length()).map { list.getJSONObject(it) }
+                .filter { !it.optBoolean("draft") && it.optString("published_at").isNotEmpty() }
+                .maxByOrNull { it.optString("published_at") } ?: return null
+        }
+        val tag = rel.optString("tag_name").takeIf { it.isNotEmpty() }
+        val sha = tag?.let { JSONObject(get("$api/commits/$it")).optString("sha") }
+        if (tag == null || sha == null || sha.length < 7) null else Release(tag, sha, rel.optString("html_url"))
+    } catch (e: Exception) {
+        // Límite de la API (datos móviles con IP compartida): las páginas web no lo tienen.
+        if (!io.github.protohommer.meshpaper.GitHubWeb.isRateLimit(e)) throw e
+        val tag = io.github.protohommer.meshpaper.GitHubWeb.latestTag(repo)
+        val sha = tag?.let { io.github.protohommer.meshpaper.GitHubWeb.tagCommit(repo, it) }
+        if (tag == null || sha == null) null else Release(tag, sha, "https://github.com/$repo/releases/tag/$tag")
     }
 
     private fun get(url: String): String {
@@ -126,9 +152,8 @@ object Calandria {
 
     /** ver del nodo contra el tag del release: <0, 0, >0; null si alguno no es "calandria-x.y.z". */
     private fun compareVersions(ver: String, r: Release): Int? {
-        if (!r.tag.startsWith("calandria-")) return null
+        val b = TAG_RE.matchEntire(r.tag)?.groupValues?.get(1)?.let { numbers(it) } ?: return null
         val a = numbers(ver) ?: return null
-        val b = numbers(r.tag.removePrefix("calandria-")) ?: return null
         for (k in 0 until maxOf(a.size, b.size)) {
             val d = a.getOrElse(k) { 0 }.compareTo(b.getOrElse(k) { 0 })
             if (d != 0) return d
