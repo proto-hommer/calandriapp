@@ -616,10 +616,12 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         setOnClickListener { _, _, _ -> false }
                     })
                 }
-                // Ruta trazada hasta el nodo de la ficha abierta: cada salto con el color de su SNR; la
-                // ida llena y la vuelta punteada. Los repetidores sin posición (o sin anotar) se saltean.
+                // Ruta trazada hasta el nodo de la ficha abierta: la ida llena en azul y la vuelta punteada en
+                // rosa (como la base). En cada tramo, un punto con el color de su SNR. Los repetidores sin
+                // posición (o sin anotar) se saltean.
                 trace?.takeIf { it.target == selectedNode }?.path?.let { path ->
-                    fun draw(hops: List<io.github.protohommer.meshpaper.mesh.TraceRoute.Hop>, dashed: Boolean) {
+                    fun draw(hops: List<io.github.protohommer.meshpaper.mesh.TraceRoute.Hop>, back: Boolean) {
+                        val color = (if (back) io.github.protohommer.meshpaper.ui.theme.TraceVuelta else io.github.protohommer.meshpaper.ui.theme.TraceIda).toArgb()
                         var prev: GeoPoint? = null
                         for (h in hops) {
                             val at = h.num?.let { nodeCenter(it) } ?: continue
@@ -628,17 +630,31 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                             if (from == null) continue
                             mv.overlays.add(Polyline(mv).apply {
                                 setPoints(listOf(from, at))
-                                outlinePaint.color = snrColor(h.snrDb).toArgb()
-                                outlinePaint.strokeWidth = dpPx(mv.context, if (dashed) 2.5f else 4f)
+                                outlinePaint.color = color
+                                outlinePaint.strokeWidth = dpPx(mv.context, if (back) 3f else 4f)
                                 outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
-                                if (dashed) outlinePaint.pathEffect = DashPathEffect(floatArrayOf(dpPx(mv.context, 6f), dpPx(mv.context, 5f)), 0f)
+                                if (back) outlinePaint.pathEffect = DashPathEffect(floatArrayOf(dpPx(mv.context, 7f), dpPx(mv.context, 6f)), 0f)
                                 isGeodesic = true
                                 infoWindow = null; setOnClickListener { _, _, _ -> false }
                             })
+                            // El punto de la ida al 40 % del tramo y el de la vuelta al 60 %: no se tapan.
+                            val f = if (back) 0.6 else 0.4
+                            mv.overlays.add(Marker(mv).apply {
+                                position = GeoPoint(from.latitude + (at.latitude - from.latitude) * f, from.longitude + (at.longitude - from.longitude) * f)
+                                icon = android.graphics.drawable.GradientDrawable().apply {
+                                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                                    val d = dpPx(mv.context, 12f).toInt()
+                                    setSize(d, d)
+                                    setColor(snrColor(h.snrDb).toArgb())
+                                    setStroke(dpPx(mv.context, 2f).toInt(), color)
+                                }
+                                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                                infoWindow = null; setOnMarkerClickListener { _, _ -> false }
+                            })
                         }
                     }
-                    draw(path.towards, dashed = false)
-                    path.back?.let { draw(it, dashed = true) }
+                    draw(path.towards, back = false)
+                    path.back?.let { draw(it, back = true) }
                 }
                 nav?.let { s ->
                     val here = fix?.let { GeoPoint(it.latitude, it.longitude) }
@@ -1281,6 +1297,9 @@ private fun TraceSection(vm: MeshViewModel, num: Int, me: Int?) {
     @Composable
     fun line(label: String, hops: List<io.github.protohommer.meshpaper.mesh.TraceRoute.Hop>) {
         val text = androidx.compose.ui.text.buildAnnotatedString {
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (label == "Ida:") io.github.protohommer.meshpaper.ui.theme.TraceIda else io.github.protohommer.meshpaper.ui.theme.TraceVuelta))
+            append(if (label == "Ida:") "━ " else "┅ ")
+            pop()
             append("$label ")
             hops.forEachIndexed { i, h ->
                 if (i > 0) append(" → ")
@@ -1297,7 +1316,8 @@ private fun TraceSection(vm: MeshViewModel, num: Int, me: Int?) {
     line("Ida:", path.towards)
     path.back?.let { line("Vuelta:", it) } ?: Text("La vuelta no vino anotada (firmware viejo en el destino).", style = small, color = HudTextDim)
     Text(
-        "SNR en dB de quien recibió cada salto: verde bueno (−5 o más), amarillo justo (hasta −12), rojo flojo. " +
+        "En el mapa, la ida en azul y la vuelta punteada en rosa. " +
+            "SNR en dB de quien recibió cada salto: verde bueno (−5 o más), amarillo justo (hasta −12), rojo flojo. " +
             "\"?\" = un repetidor que no se anota.",
         style = small, color = HudTextDim,
     )

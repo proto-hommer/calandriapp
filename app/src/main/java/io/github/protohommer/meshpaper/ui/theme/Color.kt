@@ -27,6 +27,7 @@ data class Palette(
     val control: Color,
     /** Señal de un salto del traceroute: el único verde / amarillo / rojo de la app. */
     val snrGood: Color, val snrFair: Color, val snrBad: Color,
+    val traceIda: Color, val traceVuelta: Color,
 )
 
 val NightPalette = Palette(
@@ -37,6 +38,7 @@ val NightPalette = Palette(
     relay = Color(0xFFA898E6), mute = Color(0xFF5E6873), fixed = Color(0xFFC2C9D1),
     me = Color(0xFF5CE1E6), control = Color(0xFF2A323C),
     snrGood = Color(0xFF4ADE80), snrFair = Color(0xFFFACC15), snrBad = Color(0xFFFF4D5E),
+    traceIda = Color(0xFF60A5FA), traceVuelta = Color(0xFFF472B6),
 )
 
 /** Día: la misma lógica sobre claro, para leer al sol. */
@@ -48,6 +50,7 @@ val DayPalette = Palette(
     relay = Color(0xFF6B55C9), mute = Color(0xFF8A939D), fixed = Color(0xFF3E4650),
     me = Color(0xFF08777D), control = Color(0xFFC3C9D0),
     snrGood = Color(0xFF15803D), snrFair = Color(0xFFA16207), snrBad = Color(0xFFC81E3A),
+    traceIda = Color(0xFF1D4ED8), traceVuelta = Color(0xFFBE185D),
 )
 
 /** Modo elegido en Ajustes → Apariencia. AUTO sigue al sistema (tema oscuro del teléfono). */
@@ -110,6 +113,9 @@ val NeonGreen: Color get() = p.green
 val SnrGood: Color get() = p.snrGood
 val SnrFair: Color get() = p.snrFair
 val SnrBad: Color get() = p.snrBad
+/** Ruta trazada en el mapa: la ida y la vuelta, cada una de un color (los mismos que la base). */
+val TraceIda: Color get() = p.traceIda
+val TraceVuelta: Color get() = p.traceVuelta
 val SigGood: Color get() = p.good     // directo o 1 salto
 val SigFair: Color get() = p.fair     // 2 a 3 saltos
 val SigPoor: Color get() = p.poor     // 4 a 5 saltos
