@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -375,6 +376,57 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         val key = "%08x".format(num)
         antennaPrefs.edit().apply { if (a == null) remove(key) else putString(key, a.encode()) }.apply()
         _antennas.update { if (a == null) it - num else it + (num to a) }
+        if (num == _myNodeNum.value && a != null) shareMyAntenna(force = true)
+    }
+
+    // Las que mandó cada uno de su propio nodo (Calandria.antennaText), por el canal del grupo.
+    private val sharedAntennaPrefs = app.getSharedPreferences("antennas_shared", Context.MODE_PRIVATE)
+    private val _sharedAntennas = MutableStateFlow(
+        sharedAntennaPrefs.all.mapNotNull { (k, v) ->
+            val num = k.toLongOrNull(16)?.toInt() ?: return@mapNotNull null
+            (v as? String)?.let(Antenna::decode)?.let { num to it }
+        }.toMap()
+    )
+    /** Antenas que compartió su dueño por el grupo (las cargadas a mano acá les ganan). */
+    val sharedAntennas: StateFlow<Map<Int, Antenna>> = _sharedAntennas
+
+    /** La antena de cada nodo que se conoce: la cargada a mano o, si no, la que compartió su dueño. */
+    val allAntennas: StateFlow<Map<Int, Antenna>> = kotlinx.coroutines.flow.combine(_sharedAntennas, _antennas) { s, m -> s + m }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, _sharedAntennas.value + _antennas.value)
+
+    private fun onSharedAntenna(p: MeshPacket, a: Antenna) {
+        val me = _myNodeNum.value
+        // Solo por el primario (el canal privado del grupo) y de otro nodo: la nuestra la cargamos acá.
+        if (p.from == 0 || p.from == me || p.channel != 0) return
+        if (_sharedAntennas.value[p.from] == a) return
+        sharedAntennaPrefs.edit().putString("%08x".format(p.from), a.encode()).apply()
+        _sharedAntennas.update { it + (p.from to a) }
+    }
+
+    /**
+     * Le cuenta al grupo la antena de nuestro nodo, si está cargada: al guardarla, y al conectar si
+     * cambió o pasaron 12 h (así la reciben los que se sumaron después). Broadcast por el primario.
+     */
+    private fun shareMyAntenna(force: Boolean = false) {
+        if (BuildConfig.DEMO || link.value != LinkState.Connected) return
+        val me = _myNodeNum.value ?: return
+        val a = _antennas.value[me] ?: return
+        val text = Calandria.antennaText(a)
+        val key = "antSent_%08x".format(me)
+        val last = prefs.getString(key, null)
+        val now = System.currentTimeMillis()
+        val lastAt = last?.substringBefore('|')?.toLongOrNull() ?: 0L
+        if (!force && last?.substringAfter('|') == text && now - lastAt < 12 * 3600_000L) return
+        val packet = MeshPacket.newBuilder()
+            .setTo(BROADCAST)
+            .setId(newPacketId())
+            .setChannel(0)
+            .setDecoded(MeshProtos.Data.newBuilder().setPortnumValue(Calandria.PORT).setPayload(ByteString.copyFromUtf8(text)))
+            .build()
+        viewModelScope.launch {
+            runCatching { ble.send(ToRadio.newBuilder().setPacket(packet).build()) }
+                .onSuccess { prefs.edit().putString(key, "$now|$text").apply() }
+        }
     }
 
     /** Compartir la posición del celular con el grupo (a través del nodo). */
@@ -477,6 +529,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                         // Al Calandria conectado, cuál es su último firmware (él no tiene internet).
                         delay(5_000) // la identidad del nodo llega en ~1 s
                         tellLatestFirmware()
+                        shareMyAntenna()
                     }
                 }
                 // Se cortó estando conectados (nodo fuera de alcance, se apagó…): reintentar solo.
@@ -1869,6 +1922,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
 
     /** El anuncio de un nodo Calandria (o la respuesta a nuestro pedido). */
     private fun onCalandria(p: MeshPacket) {
+        Calandria.parseAntenna(p.decoded.payload.toByteArray())?.let { onSharedAntenna(p, it); return }
         val from = if (p.from == 0) _myNodeNum.value ?: return else p.from
         val info = Calandria.parse(p.decoded.payload.toByteArray(), System.currentTimeMillis() / 1000) ?: return
         val old = _calandria.value[from]

@@ -60,7 +60,7 @@ fun MeasurementsPanel(vm: MeshViewModel) {
     val list by vm.measurements.collectAsState()
     val on by vm.recordMeasurements.collectAsState()
     val me by vm.myNodeNum.collectAsState()
-    val antennas by vm.antennas.collectAsState()
+    val antennas by vm.allAntennas.collectAsState()
     val lora by vm.lora.collectAsState()
     var report by remember { mutableStateOf<ModelCheck.Report?>(null) }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }

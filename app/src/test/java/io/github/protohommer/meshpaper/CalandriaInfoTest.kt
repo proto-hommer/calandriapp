@@ -19,6 +19,18 @@ class CalandriaInfoTest {
         assertEquals("", i.ver)
     }
 
+    @Test fun antennaRoundTrips() {
+        val a = io.github.protohommer.meshpaper.mesh.Antenna(5.8, 12.0, 1.5, 20, gpsHeight = true)
+        val text = Calandria.antennaText(a)
+        assertEquals("CALANDRIA/1;ant=5.8,12,1.5,20,1", text)
+        assertEquals(a, Calandria.parseAntenna(text.toByteArray()))
+        // No es una identidad, y una identidad no es una antena.
+        org.junit.Assert.assertNull(Calandria.parse(text.toByteArray(), 1))
+        org.junit.Assert.assertNull(Calandria.parseAntenna("CALANDRIA/1;model=M;fw=1;env=e".toByteArray()))
+        // Valores imposibles: se descarta.
+        org.junit.Assert.assertNull(Calandria.parseAntenna("CALANDRIA/1;ant=99,12,0,22".toByteArray()))
+    }
+
     @Test fun storedInfoRoundTrips() {
         val i = Calandria.Info("M", "2.8.3.abc1234", "e", 5, "0.6.0")
         assertEquals(i, Calandria.decode(Calandria.encode(i)))

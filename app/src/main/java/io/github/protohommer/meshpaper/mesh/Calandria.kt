@@ -45,7 +45,36 @@ object Calandria {
         return Info(model.take(40), kv["fw"].orEmpty().take(40), kv["env"].orEmpty().take(40), now, ver)
     }
 
-    fun encode(i: Info) = listOf(i.model, i.fw, i.env, i.seen.toString(), i.ver).joinToString("\u001f")
+    // ---------- Antena compartida con el grupo ----------
+    //
+    // Cada uno carga la antena de SU nodo y la app (o Calandria Base) se la manda al grupo, por el
+    // mismo puerto, en broadcast por el primario (el canal privado del grupo):
+    //
+    //   CALANDRIA/1;ant=<dBi>,<altura m>,<cable dB>,<potencia dBm>,<1 = altura del GPS>
+    //
+    // Es de quien lo manda (from). El firmware y las apps viejas lo ignoran (no trae model=/latest=).
+
+    fun antennaText(a: Antenna): String =
+        "CALANDRIA/1;ant=" + listOf(num(a.gainDbi), num(a.heightM), num(a.cableDb), a.txDbm.toString(), if (a.gpsHeight) "1" else "0").joinToString(",")
+
+    /** La antena de un "ant=", o null si no es eso o trae valores imposibles. */
+    fun parseAntenna(payload: ByteArray): Antenna? {
+        val s = runCatching { payload.toString(Charsets.UTF_8) }.getOrNull() ?: return null
+        val parts = s.split(';')
+        if (parts.isEmpty() || !parts[0].startsWith("CALANDRIA/")) return null
+        val v = parts.drop(1).firstOrNull { it.startsWith("ant=") }?.substring(4)?.split(',') ?: return null
+        if (v.size < 4) return null
+        val gain = v[0].toDoubleOrNull()?.takeIf { it in -10.0..30.0 } ?: return null
+        val height = v[1].toDoubleOrNull()?.takeIf { it in 0.0..500.0 } ?: return null
+        val cable = v[2].toDoubleOrNull()?.takeIf { it in 0.0..30.0 } ?: return null
+        val tx = v[3].toIntOrNull()?.takeIf { it in 1..30 } ?: return null
+        return Antenna(gain, height, cable, tx, gpsHeight = v.getOrNull(4) == "1")
+    }
+
+    private fun num(d: Double): String =
+        if (d == Math.rint(d)) d.toLong().toString() else String.format(java.util.Locale.ROOT, "%.1f", d)
+
+    fun encode(i: Info) =listOf(i.model, i.fw, i.env, i.seen.toString(), i.ver).joinToString("\u001f")
     fun decode(s: String): Info? = s.split('\u001f').takeIf { it.size == 4 || it.size == 5 }
         ?.let { Info(it[0], it[1], it[2], it[3].toLongOrNull() ?: 0, it.getOrElse(4) { "" }) }
 

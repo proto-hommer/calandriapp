@@ -165,6 +165,9 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     var showLayers by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(MapTiles.darkMap(context)) }
     val antennas by vm.antennas.collectAsState()
+    // Las cargadas acá y las que compartió su dueño por el grupo (las de acá ganan).
+    val allAntennas by vm.allAntennas.collectAsState()
+    val sharedAntennas by vm.sharedAntennas.collectAsState()
     val lora by vm.lora.collectAsState()
     val preset = lora?.modemPreset ?: ModemPreset.LONG_FAST
     val measureOverlay = remember(measurements, preset) { MeasureOverlay(context, measurements, preset) }
@@ -187,7 +190,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     }
 
     // Antenas con "altura del GPS": altitud que manda el nodo − terreno del relieve.
-    val gpsKeys = antennas.filterValues { it.gpsHeight }.keys
+    val gpsKeys = allAntennas.filterValues { it.gpsHeight }.keys
         .map { k -> nodes[k].let { Triple(k, it?.alt, it?.lat to it?.lon) } }
     var gpsHeights by remember { mutableStateOf<Map<Int, GpsHeight>>(emptyMap()) }
     LaunchedEffect(gpsKeys) {
@@ -200,7 +203,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     }
 
     /** La antena del nodo con la altura resuelta (la del GPS si está pedida y se puede). */
-    fun effAntenna(num: Int): Antenna? = antennas[num]?.let { a ->
+    fun effAntenna(num: Int): Antenna? = allAntennas[num]?.let { a ->
         val h = gpsHeights[num]?.aboveGround
         if (a.gpsHeight && h != null) a.copy(heightM = h) else a
     }
@@ -473,7 +476,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     /** Toque largo sobre un nodo: si tiene antena cargada, muestra el alcance; si no, pide los datos. */
     fun longPressNode(num: Int) {
         selectNode(num)
-        if (antennas[num] != null) rangeNode = num else antennaFor = num
+        if (allAntennas[num] != null) rangeNode = num else antennaFor = num
     }
 
     // Vidrio esmerilado solo con el mapa quieto: desenfocar cuadro a cuadro mientras se arrastra
@@ -831,7 +834,8 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                     collapsed = cardMin, onToggle = { cardMin = !cardMin; mapPrefs.edit().putBoolean("card_min", cardMin).apply() },
                     antenna = effAntenna(n.num), preset = preset, showingRange = rangeNode == n.num,
                     coverage = coverage.takeIf { rangeNode == n.num }, coverageMsg = coverageMsg.takeIf { rangeNode == n.num },
-                    fromGps = antennas[n.num]?.gpsHeight == true && gpsHeights[n.num]?.aboveGround != null,
+                    fromGps = allAntennas[n.num]?.gpsHeight == true && gpsHeights[n.num]?.aboveGround != null,
+                    antennaShared = n.num !in antennas && n.num in sharedAntennas,
                     onAntenna = { antennaFor = n.num },
                     onRange = { rangeNode = if (rangeNode == n.num) null else n.num },
                     onClose = { selectedNode = null; rangeNode = null; stack = emptyList() },
@@ -883,14 +887,19 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
         val tx = if (num == me) lora?.txPower?.takeIf { it in 1..22 } ?: 22 else 22
         AntennaDialog(
             name = n?.let { it.shortName.ifEmpty { it.id } } ?: "!%08x".format(num),
-            current = antennas[num], defaultTx = tx,
+            current = antennas[num] ?: sharedAntennas[num], defaultTx = tx,
             gps = remember(num, n?.alt, n?.lat, n?.lon) { n?.let { gpsHeightOf(context, it.alt, it.lat, it.lon, network = false) } },
             approxM = n?.positionErrorM,
-            onSave = { a -> vm.setAntenna(num, a); rangeNode = if (a != null) num else null; antennaFor = null },
+            onSave = { a ->
+                vm.setAntenna(num, a)
+                // Desde el perfil ("Cargar mi antena") se vuelve al perfil, sin abrir el alcance.
+                if (profileFor == null) rangeNode = if (a != null) num else null
+                antennaFor = null
+            },
             onDismiss = { antennaFor = null },
         )
     }
-    profileFor?.let { num ->
+    profileFor?.takeIf { antennaFor == null }?.let { num ->
         val myNum = me
         val from = myNum?.let { nodeCenter(it) }
         val to = nodeCenter(num)
@@ -900,12 +909,13 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
         fun label(k: Int) = nodes[k]?.let { it.shortName.ifEmpty { it.id.takeLast(4) } } ?: "!%08x".format(k)
         ProfileDialog(
             aName = label(myNum), a = Profile.End(from.latitude, from.longitude, effAntenna(myNum) ?: handheld.copy(txDbm = myTx)),
-            aGuess = antennas[myNum] == null,
+            aGuess = allAntennas[myNum] == null,
             bName = label(num), b = Profile.End(to.latitude, to.longitude, effAntenna(num) ?: handheld),
-            bGuess = antennas[num] == null,
+            bGuess = allAntennas[num] == null,
             approxM = listOfNotNull(nodes[myNum]?.positionErrorM.takeIf { fix == null }, nodes[num]?.positionErrorM).maxOrNull(),
             freqMHz = Profile.frequencyMHz(lora), preset = preset,
             onDismiss = { profileFor = null },
+            onEditMine = { antennaFor = myNum },
         )
     }
     if (showLayers) {
@@ -1025,6 +1035,7 @@ private fun NodeCard(
     stack: List<MeshNode> = emptyList(), onPick: (Int) -> Unit = {},
     onProfile: (() -> Unit)? = null,
     fromGps: Boolean = false,
+    antennaShared: Boolean = false,
     onGo: (() -> Unit)? = null,
     onHide: (() -> Unit)? = null,
 ) {
@@ -1188,6 +1199,7 @@ private fun NodeCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "Antena %s dBi a %s m".format(fmtNum(antenna.gainDbi), fmtNum(antenna.heightM)) + (if (fromGps) " (GPS)" else "") +
+                        (if (antennaShared) " (la cargó su dueño)" else "") +
                         " · alcance ≈ ${PhoneLocation.formatDistance(est.urbanM.toFloat())} ciudad, " +
                         "${PhoneLocation.formatDistance(est.openM.toFloat())} campo",
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp, fontSize = 12.sp), color = HudTextDim,

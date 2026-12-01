@@ -66,6 +66,7 @@ fun ProfileDialog(
     freqMHz: Double, preset: ModemPreset,
     approxM: Double? = null,
     onDismiss: () -> Unit,
+    onEditMine: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     var state by remember { mutableStateOf<ProfileState>(ProfileState.Loading) }
@@ -123,6 +124,10 @@ fun ProfileDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+        // Sin la antena de tu nodo el cálculo supone una de mano: cargarla desde acá y volver al perfil.
+        dismissButton = if (aGuess && onEditMine != null) {
+            { TextButton(onClick = onEditMine) { Text("Cargar mi antena") } }
+        } else null,
     )
 }
 
@@ -187,7 +192,11 @@ private fun ProfileBody(
             "arriba del terreno). Un margen de 10 dB o más es lo que da un enlace estable."
         else "Estimado con el relieve del SRTM (≈30 m), sin monte ni ciudad (no están los datos de la zona). " +
             "Un margen de 10 dB o más es lo que da un enlace estable.") +
-            if (aGuess || bGuess) " Con los datos de antena (ANTENA en la ficha) el cálculo mejora." else "",
+            when {
+                aGuess -> " Tu antena es supuesta: con \"Cargar mi antena\" el cálculo mejora (y se la pasa al grupo)."
+                bGuess -> " La otra antena es supuesta: si su dueño la carga en CalandriApp o en la base, llega sola."
+                else -> ""
+            },
         style = MaterialTheme.typography.bodySmall, color = HudTextDim,
     )
     Spacer(Modifier.height(4.dp))

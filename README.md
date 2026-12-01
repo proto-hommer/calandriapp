@@ -229,6 +229,10 @@ cuadrantes por donde pasa la ruta.
   límite) a amarillo (fuerte), con la escala CMRmap. Lo que queda sin pintar es sombra detrás de los
   cerros o demasiado lejos. Se calcula en el teléfono, sin internet si ya está el relieve de la zona.
   Es una estimación (un solo filo por camino); para un enlace puntual está el perfil. La altura de la antena puede salir sola del GPS del nodo (su altitud menos el terreno).
+- **Antenas compartidas con el grupo**: cargá la antena de **tu** nodo (en su ficha, o con "Cargar mi
+  antena" en el perfil) y la app se la pasa al grupo por el canal privado. Los demás con CalandriApp o
+  Calandria Base la usan sola para el perfil y el alcance, sin cargar nada ("la cargó su dueño"). Lo que
+  cargues a mano para otro nodo le gana a lo que llega por radio.
 - **Perfil del terreno** entre vos y cualquier nodo: el corte del relieve, la línea de vista, la zona de
   Fresnel (las líneas punteadas) y si el enlace **pasa, está al límite o no pasa**, con el margen en
   dB. En el ejemplo, la base pasa con +17 dB aunque un cerro roza la línea de vista; JUAN, del otro lado
@@ -411,7 +415,8 @@ Algunas cosas que salieron en el camino:
 <p><img src="docs/img/titulos/privacidad.png" alt="Privacidad" width="100%"/></p>
 
 - Sin cuentas, sin nube, sin Google Play Services, sin analíticas.
-- Los mensajes, rastros, waypoints y datos de antenas quedan **solo en el teléfono**.
+- Los mensajes, rastros, waypoints y datos de antenas quedan **solo en el teléfono**. La única excepción
+  es la antena de tu propio nodo, que se le pasa al grupo **cifrada por el canal privado**.
 - La ubicación del celular se usa para el mapa y, si lo dejás prendido, para pasársela al nodo, que
   la manda **cifrada por el canal privado del grupo**.
 - Lo único que sale a internet son los tiles del mapa y del relieve, si tenés "usar internet" prendido,
