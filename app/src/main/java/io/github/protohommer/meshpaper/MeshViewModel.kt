@@ -1860,6 +1860,20 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Cada paquete recibido actualiza "último oído" y el canal del nodo que lo mandó. */
+    /**
+     * Telemetría del nodo (DeviceMetrics): la batería. La NodeDB que llega al conectar trae la de ese
+     * momento y después no se vuelve a mandar, así que sin esto el porcentaje quedaba congelado (por
+     * ejemplo en 51 % mientras cargaba). El nodo conectado manda la suya al teléfono cada tanto
+     * (from = él o 0), y los demás la mandan por la malla.
+     */
+    private fun onTelemetry(p: MeshPacket) {
+        val t = try { org.meshtastic.proto.TelemetryProtos.Telemetry.parseFrom(p.decoded.payload) } catch (e: Exception) { return }
+        if (!t.hasDeviceMetrics() || !t.deviceMetrics.hasBatteryLevel()) return
+        val from = if (p.from == 0) _myNodeNum.value ?: return else p.from
+        val level = t.deviceMetrics.batteryLevel
+        _nodes.update { map -> map[from]?.let { if (it.battery == level) map else map + (from to it.copy(battery = level)) } ?: map }
+    }
+
     private fun onPacket(p: MeshPacket) {
         if (p.hasDecoded()) when (p.decoded.portnum) {
             PortNum.ROUTING_APP -> onRouting(p)
@@ -1868,6 +1882,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             PortNum.WAYPOINT_APP -> onWaypoint(p)
             PortNum.ADMIN_APP -> onAdmin(p)
             PortNum.TRACEROUTE_APP -> onTraceroute(p)
+            PortNum.TELEMETRY_APP -> onTelemetry(p)
             else -> if (p.decoded.portnumValue == Calandria.PORT) onCalandria(p)
         }
         val from = p.from
