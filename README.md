@@ -3,7 +3,7 @@
 **Una app Android chica y propia para usar nodos Meshtastic en el campo: mensajes, mapa offline y
 seguimiento de un grupo cerrado, sin cuentas, sin nube y sin internet.**
 
-Versión **2.4.10** | Android 8 o más nuevo | *powered by Meshtastic®*
+Versión **2.4.11** | Android 8 o más nuevo | *powered by Meshtastic®*
 
 [![Descargar APK](https://img.shields.io/github/v/release/proto-hommer/calandriapp?label=descargar%20APK&color=2ea44f)](https://github.com/proto-hommer/calandriapp/releases/latest)
 
@@ -270,8 +270,10 @@ demás vuelven a escanear el QR. El QR de la captura es del grupo inventado.
 familia y en el del trabajo. Al escanear el QR de otro grupo, la app ofrece **sumarlo** (seguís en los que
 tenés) o reemplazar todo. Cada grupo tiene su QR, su chat y sus miembros; al crear un waypoint se elige
 para qué grupo es. Dos cosas de Meshtastic: todos los grupos de un nodo usan la misma radio (región, modo
-y slot), y la posición automática sale solo por el **principal**; a los demás se la mandás con
-**Mandar mi posición**, y con **Hacer principal** elegís cuál la recibe sola.
+y slot), y el nodo manda su posición solo por un canal. En **Ajustes → Nodo → Posición → Ubicación por
+grupo** elegís para cada grupo **exacta**, **aproximada** (una zona de ≈ 90 m a ≈ 6 km) o **apagada**
+(en un canal público, como mucho ≈ 1,5 km). El primero con ubicación la recibe del nodo, siempre; a los
+otros se la manda la app mientras está conectada, y el nodo la redondea según lo que elegiste para cada uno.
 
 <p><img src="docs/img/titulos/s-mapas-sin-conexion.png" alt="Mapas sin conexión" height="26"/></p>
 
@@ -334,7 +336,7 @@ sin cuentas, sin nube ni servicios de Google: todo queda en el teléfono.
 <a id="descargar-e-instalar"></a>
 <p><img src="docs/img/titulos/descargar-e-instalar.png" alt="Descargar e instalar" width="100%"/></p>
 
-1. Bajá el `CalandriApp-2.4.10.apk` de la [última versión](https://github.com/proto-hommer/calandriapp/releases/latest).
+1. Bajá el `CalandriApp-2.4.11.apk` de la [última versión](https://github.com/proto-hommer/calandriapp/releases/latest).
 2. Abrilo en el celular. Android va a pedir permiso para **instalar apps de origen desconocido**:
    dáselo al navegador o al gestor de archivos con el que lo abriste.
 3. Abrí CalandriApp, dale los permisos de **Bluetooth** y **ubicación**, tocá **BUSCAR** y
@@ -418,7 +420,8 @@ Algunas cosas que salieron en el camino:
 - Los mensajes, rastros, waypoints y datos de antenas quedan **solo en el teléfono**. La única excepción
   es la antena de tu propio nodo, que se le pasa al grupo **cifrada por el canal privado**.
 - La ubicación del celular se usa para el mapa y, si lo dejás prendido, para pasársela al nodo, que
-  la manda **cifrada por el canal privado del grupo**.
+  la manda **cifrada por el canal privado del grupo**. A cada grupo le llega con la precisión que elegiste
+  (exacta, aproximada o nada); por el canal público, por defecto, no sale.
 - Lo único que sale a internet son los tiles del mapa y del relieve, si tenés "usar internet" prendido,
   los datos de rutas de una zona cuando los pedís (de brouter.de: el servidor solo sabe qué cuadro de
   5° bajaste), y, al abrir la app, una consulta a GitHub para ver si hay una versión nueva (se apaga en
