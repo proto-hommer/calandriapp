@@ -36,6 +36,8 @@ import io.github.protohommer.meshpaper.mesh.Wpt
 import android.location.Location
 import io.github.protohommer.meshpaper.mesh.routingErrorText
 import io.github.protohommer.meshpaper.mesh.Calandria
+import io.github.protohommer.meshpaper.mesh.PositionShare
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -531,6 +533,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                         tellLatestFirmware()
                         shareMyAntenna()
                     }
+                    startGroupPositions()
                 }
                 // Se cortó estando conectados (nodo fuera de alcance, se apagó…): reintentar solo.
                 if (prev == LinkState.Connected && it is LinkState.Failed && _keepAlive.value && applyJob?.isActive != true) startReconnect()
@@ -1722,6 +1725,72 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             try { ble.send(ToRadio.newBuilder().setPacket(p).build()) } catch (e: Exception) { Log.e(TAG, "posición al grupo", e) }
         }
         return null
+    }
+
+    // ---------- Ubicación a los otros grupos ----------
+
+    private var groupPosJob: Job? = null
+    /** Por canal: cuándo y dónde se mandó la última vez. */
+    private val groupPosSent = mutableMapOf<Int, Triple<Long, Double, Double>>()
+
+    /**
+     * El nodo manda su posición solo por el primer canal con ubicación ([PositionShare]). A los otros
+     * grupos con ubicación (exacta o aproximada) se la manda la app, mientras está conectada: al ritmo
+     * de la del nodo (como mínimo cada 5 min) o antes si te moviste más que la celda (cada 2 min como mucho).
+     * El firmware la redondea a la precisión de cada canal antes de transmitirla.
+     */
+    private fun startGroupPositions() {
+        if (groupPosJob?.isActive == true) return
+        groupPosJob = viewModelScope.launch {
+            delay(20_000) // que termine de llegar la config y la primera posición
+            while (link.value == LinkState.Connected) {
+                runCatching { sendGroupPositions() }.onFailure { Log.w(TAG, "posición a los grupos", it) }
+                delay(30_000)
+            }
+        }
+    }
+
+    private suspend fun sendGroupPositions() {
+        val me = _myNodeNum.value ?: return
+        val targets = PositionShare.appChannels(_channels.value)
+        if (targets.isEmpty()) return
+        val (lat, lon) = groupPositionSource(me) ?: return
+        val now = System.currentTimeMillis()
+        val every = 1000L * ((_position.value?.positionBroadcastSecs ?: 0).takeIf { it > 0 } ?: 900).coerceAtLeast(300)
+        for ((ch, bits) in targets) {
+            val last = groupPosSent[ch]
+            val moved = last?.let { FloatArray(1).also { r -> Location.distanceBetween(it.second, it.third, lat, lon, r) }[0] } ?: Float.MAX_VALUE
+            val due = last == null || now - last.first >= every ||
+                (now - last.first >= 120_000 && moved >= maxOf(100.0, PositionShare.cellMeters(bits)))
+            if (!due) continue
+            val pos = MeshProtos.Position.newBuilder()
+                .setLatitudeI((lat * 1e7).roundToInt()).setLongitudeI((lon * 1e7).roundToInt())
+                .setTime((now / 1000).toInt())
+                .setLocationSource(MeshProtos.Position.LocSource.LOC_EXTERNAL)
+                .build()
+            val p = MeshPacket.newBuilder()
+                .setTo(BROADCAST).setId(newPacketId()).setChannel(ch)
+                .setPriority(MeshPacket.Priority.BACKGROUND)
+                .setDecoded(MeshProtos.Data.newBuilder().setPortnum(PortNum.POSITION_APP).setPayload(pos.toByteString()))
+                .build()
+            ble.send(ToRadio.newBuilder().setPacket(p).build())
+            groupPosSent[ch] = Triple(now, lat, lon)
+            delay(3_000) // no todas juntas
+        }
+    }
+
+    /**
+     * De dónde sale la posición para los otros grupos: la fija del nodo si tiene; si no, la del celular
+     * cuando la estás compartiendo (fresca y buena); si no, la que el nodo dice tener (su GPS).
+     */
+    private fun groupPositionSource(me: Int): Pair<Double, Double>? {
+        val node = _nodes.value[me]?.let { n -> if (n.lat != null && n.lon != null) n.lat to n.lon else null }
+        if (_position.value?.fixedPosition == true) return node
+        val fix = lastFix?.takeIf {
+            _sharePosition.value && System.currentTimeMillis() - it.time < 5 * 60_000 &&
+                (!it.hasAccuracy() || it.accuracy <= MAX_FIX_ACCURACY_M)
+        }
+        return fix?.let { it.latitude to it.longitude } ?: node
     }
 
     // ---------- Waypoints ----------

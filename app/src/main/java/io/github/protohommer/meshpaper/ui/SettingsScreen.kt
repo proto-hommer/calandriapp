@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import io.github.protohommer.meshpaper.MeshViewModel
 import io.github.protohommer.meshpaper.NodeEdits
 import io.github.protohommer.meshpaper.mesh.Group
+import io.github.protohommer.meshpaper.mesh.PositionShare
 import io.github.protohommer.meshpaper.mesh.Range
 import io.github.protohommer.meshpaper.mesh.Regions
 import io.github.protohommer.meshpaper.mesh.Hardware
@@ -403,6 +404,42 @@ private fun SettingsContent(
                         }
                     }
                 }
+
+                // ---- Ubicación por grupo ----
+                Spacer(Modifier.height(12.dp))
+                HudLabel("Ubicación por grupo")
+                Note("A cada grupo le mostrás lo que elijas: la exacta, una aproximada (una zona) o nada.")
+                val edited = channels.mapValues { (i, ch) ->
+                    val want = precision[i] ?: return@mapValues ch
+                    ch.toBuilder().setSettings(ch.settings.toBuilder().setModuleSettings(
+                        ch.settings.moduleSettings.toBuilder().setPositionPrecision(want))).build()
+                }
+                for ((i, ch) in channels.toSortedMap()) {
+                    if (ch.role == Channel.Role.DISABLED) continue
+                    val st = ch.settings
+                    val public = !Group.isPrivate(st)
+                    val prec = precision[i] ?: 0
+                    val options = if (public) GROUP_PRECISIONS.filter { it == 0 || it <= PositionShare.MAX_PUBLIC_BITS } else GROUP_PRECISIONS
+                    Select(
+                        st.name.ifEmpty { presetName(lora.modemPreset) } + if (public) " · público, lo ve cualquiera" else " · grupo privado",
+                        prec, withCurrent(options, prec), { groupPrecisionName(it) },
+                    ) { precision = precision + (i to it) }
+                    if (public && prec > PositionShare.MAX_PUBLIC_BITS) {
+                        Warn("En un canal público el nodo no manda más fino que ${groupPrecisionName(PositionShare.MAX_PUBLIC_BITS)}.")
+                    }
+                }
+                val byNode = PositionShare.nodeChannel(edited)
+                val byApp = PositionShare.appChannels(edited)
+                val name = { i: Int -> edited[i]?.settings?.name?.ifEmpty { presetName(lora.modemPreset) } ?: "canal $i" }
+                when {
+                    byNode == null -> Note("No le mandás la ubicación a ningún grupo.")
+                    byApp.isEmpty() -> Note("La manda el nodo solo, por ${name(byNode)}.")
+                    else -> Note(
+                        "Por ${name(byNode)} la manda el nodo solo. A ${byApp.keys.joinToString(", ") { name(it) }} " +
+                            "se la manda la app mientras está conectada al nodo (el nodo manda por un solo canal); " +
+                            "el nodo la redondea según lo que elegiste para cada uno."
+                    )
+                }
             }
 
             // ---------- Mantenimiento ----------
@@ -507,10 +544,7 @@ private fun SettingsContent(
                             TextButton(onClick = { primary = 0 }) { Text("Deshacer") }
                         }
                     }
-                    val prec = precision[i] ?: 0
-                    Select("Posición por este canal", prec, withCurrent(PRECISIONS, prec), { precisionName(it) }) {
-                        precision = precision + (i to it)
-                    }
+                    HudLabel("Ubicación: " + groupPrecisionName(precision[i] ?: 0) + " (se cambia en Nodo → Posición)", maxLines = 2)
                 }
                 if (primary != 0 && lora.channelNum == 0) {
                     Warn("El slot está en automático: cambiar el principal cambia la frecuencia. Fijá el slot en Radio.")
@@ -880,8 +914,14 @@ private fun intervalName(s: Int): String = when {
     else -> "$s s"
 }
 
-/** Precisiones de posición por canal: 0 = no manda, 32 = exacta, el resto redondea a una celda. */
-private val PRECISIONS = listOf(32, 19, 17, 16, 15, 14, 13, 0)
+/** Ubicación por grupo: exacta, aproximada (de ≈ 90 m a ≈ 6 km) o apagada. 32 = exacta, 0 = no manda. */
+private val GROUP_PRECISIONS = listOf(32, 19, 17, 16, 15, 14, 13, 0)
+
+private fun groupPrecisionName(bits: Int): String = when {
+    bits == 0 -> "apagada"
+    bits >= 32 -> "exacta"
+    else -> precisionName(bits).replaceFirstChar { it.uppercase() }.replace("Aproximada, ", "aproximada ")
+}
 
 private fun precisionName(bits: Int): String = when {
     bits == 0 -> "no manda la posición"
