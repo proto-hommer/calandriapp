@@ -212,10 +212,11 @@ private fun ProfileChart(r: Profile.Result, losColor: Color, modifier: Modifier)
     Canvas(modifier) {
         val n = r.xs.size - 1
         var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
-        for (i in 0..n) {
-            lo = minOf(lo, r.terrain[i], r.los[i] - r.fresnel[i])
-            hi = maxOf(hi, r.terrain[i], r.los[i] + r.fresnel[i])
+        // Solo valores finitos: un NaN en minOf/maxOf deja toda la escala en NaN y no se dibuja nada.
+        for (i in 0..n) for (v in doubleArrayOf(r.terrain[i], r.obstacles[i], r.los[i] - r.fresnel[i], r.los[i] + r.fresnel[i])) {
+            if (v.isFinite()) { lo = minOf(lo, v); hi = maxOf(hi, v) }
         }
+        if (lo > hi) return@Canvas
         val pad = (hi - lo) * 0.08 + 5
         lo -= pad; hi += pad
         val dist = r.distanceM.coerceAtLeast(1.0)

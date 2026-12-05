@@ -117,7 +117,9 @@ object Profile {
         val n = ground.size - 1
         val dist = distanceM(a.lat, a.lon, b.lat, b.lon)
         val lambda = 299.792458 / freqMHz
-        val xs = DoubleArray(n + 1) { dist * it / n }
+        // El último exacto: dist * n / n puede pasarse por redondeo, y la raíz de Fresnel de un negativo
+        // da NaN, que rompe la escala del gráfico entero.
+        val xs = DoubleArray(n + 1) { if (it == n) dist else dist * it / n }
         val g = ground.toDoubleArray()
         val terrain = DoubleArray(n + 1) { xs[it] * (dist - xs[it]) / (2 * K * EARTH_R) + g[it] }
         // Extremos entre obstáculos: la propagación va desde arriba de ellos, más la pérdida de P.2108.
@@ -133,7 +135,7 @@ object Profile {
         val hA = g[0] + antA
         val hB = g[n] + antB
         val los = DoubleArray(n + 1) { hA + (hB - hA) * xs[it] / max(dist, 1.0) }
-        val fres = DoubleArray(n + 1) { sqrt(lambda * xs[it] * (dist - xs[it]) / max(dist, 1.0)) }
+        val fres = DoubleArray(n + 1) { sqrt((lambda * xs[it] * (dist - xs[it]) / max(dist, 1.0)).coerceAtLeast(0.0)) }
 
         var worst = 0
         var worstRatio = Double.MAX_VALUE
