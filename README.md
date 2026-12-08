@@ -50,7 +50,7 @@ web. Pero está pensada para configurar nodos. **CalandriApp está pensada para 
 | **Elegir quién ve dónde estás** | Ubicación **exacta, aproximada o apagada** para cada grupo, y la app se encarga de mandarla a todos. |
 | **Usarla sin internet** | Mapas, relieve y rutas se bajan una vez y quedan en el teléfono. |
 | **Privacidad** | Sin cuentas, sin nube, sin Google Play Services, sin analíticas. Todo queda en tu teléfono. |
-| **Entenderla** | En castellano, con menos pantallas y un mapa que se lee de un vistazo. |
+| **Entenderla** | Cinco pestañas, palabras simples y un mapa que se lee de un vistazo. La configuración del nodo la hace la app. |
 
 Es **compatible con la oficial**: el QR del grupo es el estándar de Meshtastic, así que cada uno usa la
 app que prefiera.
@@ -78,17 +78,150 @@ puede quemar la radio.
 
 <p><img src="docs/img/titulos/que-hace.png" alt="Qué hace" width="100%"/></p>
 
-- **Mapa offline** con tu grupo, su rastro y los puntos marcados (waypoints).
-- **Mensajes** al grupo, al canal público y directos, con confirmación de entrega y notificaciones.
-- **IR** hasta un nodo o waypoint, con navegación guiada sin señal.
-- **Trazar ruta**: por qué repetidores pasa un mensaje y con qué señal.
-- **Perfil del terreno, cobertura y mediciones reales** de señal.
-- **Varios grupos** en el mismo nodo, cada uno con su QR, su chat y su ubicación.
-- **Posición del celular** al grupo, para nodos sin GPS.
-- **Ajustes del nodo**, con avisos si algo quedó mal configurado.
-- **Modo noche y modo día**, para leer al sol.
+Cada función, qué te resuelve y en qué se diferencia de hacerlo con la app oficial.
 
-Todo explicado con capturas en la **[guía completa](docs/guia.md)**.
+<table>
+<tr>
+<td width="28%"><img src="docs/img/mapa-noche.png" alt="Mapa con el grupo" width="100%"/></td>
+<td>
+
+### El mapa de tu grupo
+
+Abrís la app y lo primero que ves es **dónde está cada uno**. Cada compañero tiene su color, el mismo
+en el mapa y en el chat, con el rastro de por dónde anduvo y unas barritas que dicen qué tan bien se lo
+oye. Si alguien deja de transmitir, su ícono se vuelve **naranja y dice hace cuánto** que no se sabe de
+él. Los nodos de desconocidos quedan chiquitos y en gris, y desaparecen solos cuando no se los oye.
+
+**Frente a la oficial:** ahí no hay diferencia entre los de tu grupo y los de cualquiera que pase
+cerca: todos llevan el mismo tipo de marcador. Acá distinguís a tu gente de un vistazo, sin abrir nada.
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/img/chat.png" alt="Chat del grupo" width="100%"/></td>
+<td>
+
+### Mensajes
+
+Un chat como cualquier otro: al grupo, al canal público o directo a una persona. Cada mensaje muestra si
+**llegó** y por cuántos **saltos** pasó. Si no llegó, lo reintenta. Mantenés apretado para responder, y
+las notificaciones llegan aunque la app esté cerrada.
+
+**Frente a la oficial:** lo mismo de base, pero cada persona con su color, el mismo que en el mapa,
+para saber quién habla sin leer el nombre.
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/img/ir-a.png" alt="Ruta hasta un nodo" width="100%"/></td>
+<td>
+
+### IR hasta alguien
+
+Tocás **IR** sobre un compañero o un punto del mapa y la app te lleva **por calles y senderos**, a pie,
+en bici o en auto, con giros anunciados como un navegador. Si la otra persona se mueve, la ruta la
+sigue. Todo **sin señal de celular**: las rutas se calculan en el teléfono.
+
+**Frente a la oficial:** no tiene navegación. Ves el punto en el mapa y te las arreglás para llegar, o
+pasás la coordenada a otra app que necesita internet.
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/img/perfil-pasa.png" alt="Perfil del terreno" width="100%"/></td>
+<td>
+
+### ¿Me van a oír desde acá?
+
+El **perfil del terreno** dibuja el corte del relieve entre vos y otro nodo y te dice en criollo si el
+enlace **pasa, está al límite o no pasa**. La **cobertura** pinta en el mapa hasta dónde llega un nodo
+fijo según los cerros, el monte y la ciudad. Sirve para decidir dónde poner un repetidor o a qué loma
+subir para tener señal.
+
+**Frente a la oficial:** no tiene nada de esto. Hay que probar en el lugar o usar herramientas aparte
+en la computadora.
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/img/grupo.png" alt="Pestaña Grupo con el QR" width="100%"/></td>
+<td>
+
+### Armar el grupo
+
+Con **un toque** se crea el canal privado del grupo, con su clave secreta, la frecuencia fija y el canal
+público de respaldo, todo como recomienda Meshtastic. Los demás se suman **escaneando un QR**. Podés
+estar en varios grupos a la vez (la familia, el trabajo) y elegir en cada uno si ven tu ubicación
+exacta, aproximada o ninguna.
+
+**Frente a la oficial:** el QR es el mismo, pero armar el grupo es a mano, canal por canal: nombre,
+clave, cuál va primero, la frecuencia. Si algo queda mal, los del grupo no se ven entre sí.
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/img/ficha-nodo.png" alt="Ficha de un nodo" width="100%"/></td>
+<td>
+
+### La ficha de cada nodo
+
+Tocás a alguien y ves todo junto: hace cuánto se lo oyó, cuánta batería tiene, a qué distancia y para
+qué lado está. Desde ahí le escribís, vas hacia él o ves el perfil. Con **Trazar ruta** ves por qué
+repetidores pasan los mensajes y con qué señal, en colores (verde, amarillo, rojo) y dibujado en el mapa.
+
+**Frente a la oficial:** la información está, pero repartida en listas y números. Acá está pensada para
+responder rápido "¿dónde está y cómo llego?".
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/img/cuadricula.png" alt="Mapas sin conexión" width="100%"/></td>
+<td>
+
+### Sin internet de verdad
+
+Antes de salir tocás los cuadrantes de la zona en una grilla y se bajan el mapa, el relieve y las rutas.
+Después, en el campo, **todo anda sin datos**: mapa, navegación, perfil y cobertura.
+
+**Frente a la oficial:** también puede guardar zonas del mapa, pero nada más: sin rutas ni relieve,
+porque no tiene navegación ni perfil.
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/img/modo-dia.png" alt="Modo día" width="100%"/></td>
+<td>
+
+### Hecha para usar afuera
+
+**Modo día** claro para leer a pleno sol y **modo noche** oscuro que no encandila. Botones grandes, pocas
+pantallas y avisos cuando algo del nodo quedó mal configurado. Si tu nodo no tiene GPS, la app le
+**presta la posición del celular**.
+
+</td>
+</tr>
+</table>
+
+Más detalle de cada cosa, con capturas, en la **[guía completa](docs/guia.md)**.
+
+* * *
+
+<p><img src="docs/img/titulos/simple-de-usar.png" alt="Simple de usar" width="100%"/></p>
+
+La app oficial muestra **todo lo que el nodo puede hacer**: decenas de opciones de radio, módulos y
+roles. Está bien para quien arma y prueba nodos, pero al que solo quiere salir con su grupo lo marea.
+CalandriApp hace al revés: **muestra lo que necesitás en el campo y se encarga del resto**.
+
+- **Cinco pestañas y nada más:** Mapa, Nodos, Mensajes, Grupo y Ajustes.
+- **Se configura sola:** al crear o sumarte a un grupo deja el nodo listo. No hace falta saber qué es
+  un PSK, un slot o un preset.
+- **Palabras de todos los días**, en castellano: "hace 5 min", "directo", "pasa", "no pasa".
+- **Te avisa si algo anda mal** (el firmware viejo, la radio mal configurada, alguien que no se oye hace
+  rato) y te dice qué hacer.
+- **Se conecta sola** cada vez que la abrís, y sigue conectada en segundo plano.
+- **Se actualiza sola** desde la misma app.
+
+Y si alguien del grupo prefiere la oficial, no pasa nada: **son compatibles**.
 
 * * *
 
