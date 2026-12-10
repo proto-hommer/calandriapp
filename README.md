@@ -206,6 +206,20 @@ Más detalle de cada cosa, con capturas, en la **[guía completa](docs/guia.md)*
 
 * * *
 
+<p><img src="docs/img/titulos/todas-las-pantallas.png" alt="Todas las pantallas" width="100%"/></p>
+
+Para chusmear cómo se ve cada parte de la app. Las capturas usan un grupo de ejemplo inventado.
+
+<table>
+<tr><td align="center" width="33%"><img src="docs/img/mapa-noche.png" alt="Mapa del grupo" width="100%"/><br/><sub>Mapa del grupo</sub></td><td align="center" width="33%"><img src="docs/img/nodos.png" alt="Lista de nodos" width="100%"/><br/><sub>Lista de nodos</sub></td><td align="center" width="33%"><img src="docs/img/ficha-nodo.png" alt="Ficha de un nodo" width="100%"/><br/><sub>Ficha de un nodo</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/img/chat.png" alt="Mensajes" width="100%"/><br/><sub>Mensajes</sub></td><td align="center" width="33%"><img src="docs/img/grupo.png" alt="Grupo y QR" width="100%"/><br/><sub>Grupo y QR</sub></td><td align="center" width="33%"><img src="docs/img/waypoint.png" alt="Waypoint" width="100%"/><br/><sub>Waypoint</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/img/ir-a.png" alt="IR: la ruta" width="100%"/><br/><sub>IR: la ruta</sub></td><td align="center" width="33%"><img src="docs/img/navegacion.png" alt="IR: navegación guiada" width="100%"/><br/><sub>IR: navegación guiada</sub></td><td align="center" width="33%"><img src="docs/img/alcance.png" alt="Cobertura" width="100%"/><br/><sub>Cobertura</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/img/perfil-pasa.png" alt="Perfil: pasa" width="100%"/><br/><sub>Perfil: pasa</sub></td><td align="center" width="33%"><img src="docs/img/perfil-no-pasa.png" alt="Perfil: no pasa" width="100%"/><br/><sub>Perfil: no pasa</sub></td><td align="center" width="33%"><img src="docs/img/cuadricula.png" alt="Mapas sin conexión" width="100%"/><br/><sub>Mapas sin conexión</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/img/ajustes.png" alt="Ajustes" width="100%"/><br/><sub>Ajustes</sub></td><td align="center" width="33%"><img src="docs/img/modo-dia.png" alt="Modo día: mapa" width="100%"/><br/><sub>Modo día: mapa</sub></td><td align="center" width="33%"><img src="docs/img/modo-dia-nodos.png" alt="Modo día: nodos" width="100%"/><br/><sub>Modo día: nodos</sub></td></tr>
+</table>
+
+* * *
+
 <p><img src="docs/img/titulos/simple-de-usar.png" alt="Simple de usar" width="100%"/></p>
 
 La app oficial muestra **todo lo que el nodo puede hacer**: decenas de opciones de radio, módulos y
