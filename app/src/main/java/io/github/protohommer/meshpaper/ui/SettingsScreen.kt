@@ -507,7 +507,7 @@ private fun SettingsContent(
                     }
                 }
                 if (preset != lora.modemPreset || slot != lora.channelNum) {
-                    Warn("Con otro preset o slot, este nodo deja de oír a los que no tengan lo mismo (el grupo usa LongFast, slot ${Group.ANZ_LONGFAST_SLOT}).")
+                    Warn("Con otro preset o slot, este nodo deja de oír a los que no tengan lo mismo: el grupo y la malla de tu zona tienen que usar el mismo preset y slot.")
                 }
             }
 
@@ -936,8 +936,7 @@ private fun precisionName(bits: Int): String = when {
 /** Presets que acepta el firmware en la región (perfiles de RadioInterface.cpp). */
 private fun presetsFor(region: RegionCode): List<ModemPreset> = Regions.presets(region)
 
-private fun presetName(p: ModemPreset): String =
-    p.name.split('_').joinToString("") { it.lowercase().replaceFirstChar(Char::uppercase) }
+private fun presetName(p: ModemPreset): String = Regions.presetName(p)
 
 private fun slotCount(region: RegionCode, p: ModemPreset): Int? = Regions.slotCount(region, p)
 

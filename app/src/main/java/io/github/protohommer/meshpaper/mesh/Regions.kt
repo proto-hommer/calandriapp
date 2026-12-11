@@ -1,5 +1,6 @@
 package io.github.protohommer.meshpaper.mesh
 
+import org.meshtastic.proto.ConfigProtos.Config.LoRaConfig
 import org.meshtastic.proto.ConfigProtos.Config.LoRaConfig.ModemPreset
 import org.meshtastic.proto.ConfigProtos.Config.LoRaConfig.RegionCode
 import kotlin.math.roundToInt
@@ -10,6 +11,23 @@ import kotlin.math.roundToInt
  * legal en cualquier región, no solo en ANZ.
  */
 object Regions {
+    /** Nombre del preset como lo muestra el firmware (DisplayFormatters::getModemPresetDisplayName). */
+    fun presetName(p: ModemPreset): String =
+        if (p == ModemPreset.LONG_MODERATE) "LongMod"
+        else p.name.split('_').joinToString("") { it.lowercase().replaceFirstChar(Char::uppercase) }
+
+    /**
+     * Nombre de un canal. Vacío = el del preset de la radio ("MediumFast" en una malla MediumFast), o
+     * "Custom" sin preset: así lo arma el firmware (Channels::getName), y con ese nombre calcula el slot.
+     */
+    fun channelName(name: String, lora: LoRaConfig?): String = name.ifEmpty {
+        when {
+            lora == null -> "LongFast"
+            !lora.usePreset -> "Custom"
+            else -> presetName(lora.modemPreset)
+        }
+    }
+
     /** Perfil regulatorio: separación y relleno entre slots (MHz) y presets permitidos. */
     enum class Profile(val spacing: Double, val padding: Double, val presets: List<ModemPreset>) {
         STD(0.0, 0.0, listOf(

@@ -3,7 +3,7 @@
 **Tu grupo en el mapa y mensajes entre todos, donde no hay señal de celular.**
 Una app Android para nodos Meshtastic, pensada para salir al campo: sin cuentas, sin nube y sin internet.
 
-Versión **2.4.12** | Android 8 o más nuevo | *powered by Meshtastic®*
+Versión **2.4.13** | Android 8 o más nuevo | *powered by Meshtastic®*
 
 [![Descargar APK](https://img.shields.io/github/v/release/proto-hommer/calandriapp?label=descargar%20APK&color=2ea44f)](https://github.com/proto-hommer/calandriapp/releases/latest)
 
@@ -60,7 +60,7 @@ app que prefiera.
 <a id="descargar-e-instalar"></a>
 <p><img src="docs/img/titulos/descargar-e-instalar.png" alt="Descargar e instalar" width="100%"/></p>
 
-1. Bajá el `CalandriApp-2.4.12.apk` de la [última versión](https://github.com/proto-hommer/calandriapp/releases/latest).
+1. Bajá el `CalandriApp-2.4.13.apk` de la [última versión](https://github.com/proto-hommer/calandriapp/releases/latest).
 2. Abrilo en el celular y dale permiso para **instalar apps de origen desconocido**.
 3. Abrí CalandriApp, dale los permisos de **Bluetooth** y **ubicación**, tocá **BUSCAR** y
    **EMPAREJAR** tu nodo. El PIN por defecto es `123456`, o el que muestre la pantalla del nodo.

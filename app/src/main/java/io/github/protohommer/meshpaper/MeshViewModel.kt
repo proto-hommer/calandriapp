@@ -940,7 +940,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             Regions.slotCount(lora.region, lora.modemPreset)?.let { slots ->
                 val primaryName = _channels.value[0]?.settings?.name.orEmpty()
                 sendAdmin(me, AdminMessage.newBuilder().setSetConfig(
-                    Config.newBuilder().setLora(lora.toBuilder().setChannelNum(Group.slotFor(primaryName.ifEmpty { "LongFast" }, slots)))
+                    Config.newBuilder().setLora(lora.toBuilder().setChannelNum(Group.slotFor(Regions.channelName(primaryName, lora), slots)))
                 ).build())
             }
         }
@@ -987,7 +987,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             if (slots != null) {
                 val old = ch0.settings.name
                 sendAdmin(me, AdminMessage.newBuilder().setSetConfig(
-                    Config.newBuilder().setLora(lora.toBuilder().setChannelNum(Group.slotFor(old, slots)))
+                    Config.newBuilder().setLora(lora.toBuilder().setChannelNum(Group.slotFor(Regions.channelName(old, lora), slots)))
                 ).build())
             }
         }

@@ -60,6 +60,7 @@ import io.github.protohommer.meshpaper.mesh.ChatMsg
 import io.github.protohommer.meshpaper.mesh.Conv
 import io.github.protohommer.meshpaper.mesh.MAX_TEXT_BYTES
 import io.github.protohommer.meshpaper.mesh.MsgStatus
+import io.github.protohommer.meshpaper.mesh.Regions
 import io.github.protohommer.meshpaper.mesh.hopsText
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -69,7 +70,7 @@ import java.util.Locale
 fun convTitle(vm: MeshViewModel, key: String): String = when (val c = Conv.parse(key)) {
     is Conv.Channel -> {
         val ch = vm.channels.value[c.index]
-        val name = ch?.settings?.name.orEmpty().ifEmpty { "LongFast" }
+        val name = Regions.channelName(ch?.settings?.name.orEmpty(), vm.lora.value)
         when {
             vm.groupName(c.index) != null -> "Grupo: $name"
             c.index == 0 -> "Canal principal ($name)"

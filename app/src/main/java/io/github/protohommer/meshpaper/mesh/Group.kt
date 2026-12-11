@@ -11,9 +11,10 @@ import java.security.SecureRandom
 /**
  * Grupo cerrado = ChannelSet con:
  *  - índice 0 (primario): canal privado, PSK AES-256 aleatoria, posición con precisión completa.
- *  - índice 1 (secundario): canal público LongFast (clave por defecto), SIN posición.
- *  - LoRa: región ANZ (Argentina), preset LongFast y slot fijo = el de LongFast, para que los
- *    nodos públicos sigan oyéndonos y repitiendo aunque el primario tenga otro nombre.
+ *  - índice 1 (secundario): canal público del preset (LongFast, MediumFast…; clave por defecto), SIN posición.
+ *  - LoRa: la región y el preset que ya tiene el nodo (la malla de la zona: LongFast en casi todo el país,
+ *    MediumFast en CABA), o ANZ + LongFast si el nodo no tiene región. Slot fijo = el del canal público de
+ *    ese preset, para que los nodos públicos sigan oyéndonos y repitiendo aunque el primario tenga otro nombre.
  *
  * Detalles confirmados en C:\mt\src\mesh\RadioInterface.cpp y meshtastic/web channelUrl.ts.
  */
@@ -31,10 +32,6 @@ object Group {
         return (h % numSlots).toInt() + 1
     }
 
-    /** ANZ (915–928 MHz) con LongFast (250 kHz): 52 slots; "LongFast" → slot 20 (919,875 MHz). */
-    private const val ANZ_LONGFAST_SLOTS = 52
-    val ANZ_LONGFAST_SLOT: Int = slotFor("LongFast", ANZ_LONGFAST_SLOTS)
-
     fun create(name: String, current: LoRaConfig?): ChannelSet {
         val psk = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val private = ChannelSettings.newBuilder()
@@ -49,17 +46,23 @@ object Group {
             .setPsk(DEFAULT_PSK)
             .setModuleSettings(ModuleSettings.newBuilder().setPositionPrecision(0)) // 0 = nunca manda posición
             .build()
+        // Se queda en la malla de la zona: si el nodo ya tiene región y un preset válido ahí, no se tocan.
+        val keep = current != null && current.region != LoRaConfig.RegionCode.UNSET && current.usePreset &&
+            current.modemPreset in Regions.presets(current.region)
+        val region = if (keep) current!!.region else LoRaConfig.RegionCode.ANZ
+        val preset = if (keep) current!!.modemPreset else LoRaConfig.ModemPreset.LONG_FAST
+        val slot = Regions.slotCount(region, preset)?.let { slotFor(Regions.presetName(preset), it) } ?: 0
         val lora = (current?.toBuilder() ?: LoRaConfig.newBuilder().setTxEnabled(true).setHopLimit(3))
-            .setRegion(LoRaConfig.RegionCode.ANZ)
+            .setRegion(region)
             .setUsePreset(true)
-            .setModemPreset(LoRaConfig.ModemPreset.LONG_FAST)
-            .setChannelNum(ANZ_LONGFAST_SLOT)
+            .setModemPreset(preset)
+            .setChannelNum(slot)
             .setOverrideFrequency(0f)
             .build()
         return ChannelSet.newBuilder().addSettings(private).addSettings(public).setLoraConfig(lora).build()
     }
 
-    /** El canal público LongFast, como lo arma [create]. */
+    /** El canal público del preset (LongFast, MediumFast…), como lo arma [create]. */
     fun publicSettings(): ChannelSettings = ChannelSettings.newBuilder()
         .setName("").setPsk(DEFAULT_PSK)
         .setModuleSettings(ModuleSettings.newBuilder().setPositionPrecision(0))

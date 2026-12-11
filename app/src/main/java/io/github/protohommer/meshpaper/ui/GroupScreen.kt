@@ -40,6 +40,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import io.github.protohommer.meshpaper.MeshViewModel
 import io.github.protohommer.meshpaper.mesh.Group
+import io.github.protohommer.meshpaper.mesh.Regions
 import org.meshtastic.proto.AppOnlyProtos.ChannelSet
 
 private enum class Mode { Menu, Create, Join, Review, Rename }
@@ -263,7 +264,7 @@ private fun Summary(set: ChannelSet) {
                     else -> "posición aprox. ($p bits)"
                 }
                 Text(
-                    "${if (i == 0) "Principal" else "Secundario $i"}: ${s.name.ifEmpty { "LongFast" }} · $kind · $pos",
+                    "${if (i == 0) "Principal" else "Secundario $i"}: ${Regions.channelName(s.name, set.loraConfig.takeIf { set.hasLoraConfig() })} · $kind · $pos",
                     fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
                 )
             }
