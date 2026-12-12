@@ -19,6 +19,7 @@ Versión **2.4.13** | Android 8 o más nuevo | *powered by Meshtastic®*
 
 * * *
 
+<a id="en-dos-minutos"></a><a id="si-recien-llegas"></a>
 <p><img src="docs/img/titulos/en-dos-minutos.png" alt="En dos minutos" width="100%"/></p>
 
 - Un **nodo** es una radio chiquita, del tamaño de una caja de fósforos, que manda mensajes de texto y
@@ -256,6 +257,7 @@ Y si alguien del grupo prefiere la oficial, no pasa nada: **son compatibles**.
 |---|---|---|
 | **CalandriApp** (este repo) | La app Android. Anda con **cualquier** nodo Meshtastic con Bluetooth. | [![app](https://img.shields.io/github/v/release/proto-hommer/calandriapp?label=&color=2ea44f)](https://github.com/proto-hommer/calandriapp/releases/latest) |
 | [**Calandria MK1 epaper**](https://github.com/proto-hommer/calandria-mk1-epaper) | Un nodo de bolsillo con pantalla e-paper, hecho a mano. | [![mk1](https://img.shields.io/github/v/release/proto-hommer/calandria-mk1-epaper?label=&color=ff7a2f)](https://github.com/proto-hommer/calandria-mk1-epaper/releases/latest) |
+| [**Calandria MK2**](https://github.com/proto-hommer/calandria-mk2) | Un nodo de mano con pantalla OLED, GPS y perilla, a batería 18650. | [![mk2](https://img.shields.io/github/v/release/proto-hommer/calandria-mk2?include_prereleases&label=&color=ff7a2f)](https://github.com/proto-hommer/calandria-mk2/releases) |
 | [**Calandria Base**](https://github.com/proto-hommer/calandria-base) | La página web para un nodo fijo conectado a una PC, con chat, mapa y un bot de IA local. | alpha |
 | [**Calandria Flasher**](https://github.com/proto-hommer/calandria-flasher) | Para instalarle el firmware a los nodos Calandria desde el navegador. | [abrir](https://proto-hommer.github.io/calandria-flasher/) |
 
