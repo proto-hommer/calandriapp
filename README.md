@@ -185,15 +185,15 @@ El repetidor del techo, el del cerro o el nodo de un familiar se configuran **de
 radio**, sin subir ni ir hasta donde está. Una sola vez, conectado a ese nodo, en Ajustes → Nodo →
 **Administradores** elegís de la lista del grupo quién lo puede administrar (hasta 3). Después, desde
 la ficha del nodo → Más → **Administrar**, le cambiás el nombre, el rol, qué repite, los saltos, la
-potencia, cada cuánto manda la posición, le fijás la posición o lo reiniciás. Va cifrado de punta a
-punta con las llaves de los nodos.
+potencia, cada cuánto manda su ubicación, se la dejás fija o lo reiniciás. Es privado: solo los nodos a
+los que les diste permiso pueden cambiar algo.
 
-La región, el modo de la radio y los canales **no** se tocan a distancia, a propósito: si quedan mal, el
-nodo deja de oírte y hay que ir a buscarlo. Así no hay forma de dejarlo colgado.
+Lo que podría dejar al nodo incomunicado (región, modo de la radio, canales) **no** se toca desde acá, a
+propósito: así no hay forma de dejarlo colgado.
 
-**Frente a la oficial:** la oficial también lo permite, pero hay que copiar y pegar la llave pública en
-base64 y entrar a un menú con todas las opciones juntas. Acá elegís a la persona de una lista y ves
-solo lo que tiene sentido cambiar de lejos.
+**Frente a la oficial:** la oficial también lo permite, pero hay que copiar y pegar un código largo y
+entrar a un menú con todas las opciones juntas. Acá elegís a la persona de una lista y ves solo lo que
+tiene sentido cambiar de lejos.
 
 </td>
 </tr>
