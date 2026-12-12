@@ -1243,6 +1243,20 @@ private fun NodeCard(
                 }
                 asked?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = HudTextDim) }
                 TraceSection(vm, n.num, me)
+                // Administrar a distancia (PKC, firmware 2.5+): solo si ese nodo nos autorizó.
+                var admin by remember(n.num) { mutableStateOf(false) }
+                var adminWhy by remember(n.num) { mutableStateOf<String?>(null) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        adminWhy ?: "Cambiarle los ajustes por radio, si te autorizó.",
+                        style = MaterialTheme.typography.bodySmall, color = HudTextDim, modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        adminWhy = vm.remoteProblem(n.num)
+                        if (adminWhy == null) admin = true
+                    }) { Text("Administrar", color = HudText, fontWeight = FontWeight.Normal, softWrap = false) }
+                }
+                if (admin) RemoteAdminDialog(vm, n.num) { admin = false }
             }
         }
         }

@@ -73,6 +73,12 @@ data class FoundDevice(val device: BluetoothDevice, val name: String, val rssi: 
 /** rssi de un emparejado que no vimos anunciarse. */
 const val NO_RSSI = Int.MIN_VALUE
 private const val RECONNECT_TOTAL_MS = 120_000L
+/** Administradores que acepta un nodo (security.admin_key). */
+const val MAX_ADMINS = 3
+/** La sesión de admin dura 300 s en el firmware: la renovamos un poco antes. */
+private const val REMOTE_SESSION_MS = 240_000L
+/** Cuánto esperar cada respuesta de un nodo a distancia (varios saltos, con reintentos). */
+private const val REMOTE_TIMEOUT_MS = 60_000L
 
 /** Roles con los que el firmware apaga el Bluetooth en un ESP32 apenas no hay teléfono conectado. */
 val BLUETOOTH_OFF_ROLES = setOf(DeviceConfig.Role.ROUTER, DeviceConfig.Role.ROUTER_LATE)
@@ -351,6 +357,9 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
 
     /** WiFi del nodo (NetworkConfig). Trae la clave: no se muestra nunca. */
     private val _network = MutableStateFlow<Config.NetworkConfig?>(null)
+    /** Seguridad del nodo conectado: su llave y quién lo puede administrar a distancia. */
+    private val _security = MutableStateFlow<Config.SecurityConfig?>(null)
+    val security: StateFlow<Config.SecurityConfig?> = _security
     val networkConfig: StateFlow<Config.NetworkConfig?> = _network
 
     private val _device = MutableStateFlow<DeviceConfig?>(null)
@@ -783,6 +792,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         _position.value = null
         _device.value = null
         _network.value = null
+        _security.value = null
         _owner.value = null
         _metadata.value = null
         _lastPosSent.value = 0L
@@ -1601,6 +1611,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     private fun onRouting(p: MeshPacket) {
         val reqId = p.decoded.requestId
         if (reqId == 0) return
+        if (onRemoteRouting(p, reqId)) return
         _trace.value?.takeIf { it.packetId == reqId && it.waiting }?.let {
             // El firmware le pone want_ack al traceroute: si no llega, avisa con un error de ruteo.
             val r = try { Routing.parseFrom(p.decoded.payload) } catch (e: Exception) { return }
@@ -1903,6 +1914,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                 Config.PayloadVariantCase.DEVICE -> _device.value = msg.config.device
                 Config.PayloadVariantCase.POSITION -> _position.value = msg.config.position
                 Config.PayloadVariantCase.NETWORK -> _network.value = msg.config.network
+                Config.PayloadVariantCase.SECURITY -> _security.value = msg.config.security
                 else -> Unit
             }
             FromRadio.PayloadVariantCase.PACKET -> onPacket(msg.packet)
@@ -1966,6 +1978,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         val channel = channelProof(p)
         if (channel != null) markGroup(from, channel)
         if (user != null) rememberIdent(from, user)
+        if (user != null) rememberKey(from, user)
         _nodes.update { map ->
             val old = map[from] ?: MeshNode(
                 from, "!%08x".format(from), "", "", 0, 0f, null, null, null, null, channel,
@@ -2091,9 +2104,296 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     /** Respuestas de administración del nodo conectado. */
     private fun onAdmin(p: MeshPacket) {
         val a = try { AdminMessage.parseFrom(p.decoded.payload) } catch (e: Exception) { return }
+        if (onRemoteAdmin(p, a)) return
         if (a.payloadVariantCase == AdminMessage.PayloadVariantCase.GET_CANNED_MESSAGE_MODULE_MESSAGES_RESPONSE) {
             _canned.value = a.getCannedMessageModuleMessagesResponse.split('|').map { it.trim() }.filter { it.isNotEmpty() }
         }
+    }
+
+    // ---------- Administración a distancia ----------
+    //
+    // Meshtastic 2.5+: el nodo a administrar guarda hasta 3 llaves públicas de administradores
+    // (security.admin_key). El administrador le manda AdminMessage cifrados con PKI; el nodo los acepta
+    // si la llave del que manda está en su lista. Antes de cambiar algo hay que pedirle un dato: la
+    // respuesta trae un session_passkey que vale 5 minutos y que tiene que ir en cada cambio.
+    // (C:\mt/src/modules/AdminModule.cpp: PKC admin, checkPassKey).
+
+    /** Llaves públicas de los nodos que oímos (de su NodeInfo). Sin la llave no se le puede cifrar nada. */
+    private val publicKeys = java.util.concurrent.ConcurrentHashMap<Int, ByteString>()
+
+    private fun rememberKey(num: Int, user: MeshProtos.User) {
+        if (user.publicKey.size() == 32) publicKeys[num] = user.publicKey
+    }
+
+    fun hasPublicKey(num: Int): Boolean = publicKeys.containsKey(num)
+
+    /** El nodo que tiene esta llave, si lo conocemos. */
+    fun nodeForKey(key: ByteString): Int? = publicKeys.entries.firstOrNull { it.value == key }?.key
+
+    /** Llaves autorizadas a administrar el nodo conectado. */
+    fun adminKeys(): List<ByteString> = _security.value?.adminKeyList.orEmpty()
+
+    /** null si se puede cambiar quién administra el nodo conectado; si no, por qué. */
+    fun adminEditProblem(): String? {
+        val s = _security.value ?: return "todavía no llegó la configuración de seguridad del nodo"
+        // Mandamos la config entera: sin la clave privada, un firmware viejo generaría otra identidad.
+        if (s.privateKey.size() != 32) return "este nodo no le muestra su configuración de seguridad a la app"
+        return null
+    }
+
+    /** Autoriza (o deja de autorizar) a [num] a administrar el nodo conectado. Hasta 3. */
+    fun setAdmin(num: Int, allow: Boolean) {
+        adminEditProblem()?.let { _apply.value = ApplyState.Failed(it); return }
+        val key = publicKeys[num] ?: run { _apply.value = ApplyState.Failed("todavía no tengo la llave de ese nodo: esperá a que mande su ficha"); return }
+        val now = adminKeys()
+        val next = if (allow) now.filter { it != key } + listOf(key) else now.filter { it != key }
+        if (next.size > MAX_ADMINS) { _apply.value = ApplyState.Failed("el nodo acepta hasta $MAX_ADMINS administradores: sacá uno primero"); return }
+        val name = _nodes.value[num]?.shortName?.ifEmpty { null } ?: "%08x".format(num)
+        val sec = _security.value!!.toBuilder().clearAdminKey().addAllAdminKey(next).build()
+        runEdit(
+            if (allow) "Autorizando a $name…" else "Sacándole el permiso a $name…",
+            if (allow) "$name ya puede administrar este nodo." else "$name ya no puede administrar este nodo.",
+        ) { me -> sendAdmin(me, AdminMessage.newBuilder().setSetConfig(Config.newBuilder().setSecurity(sec)).build()) }
+    }
+
+    /** Lo que trajimos del nodo administrado a distancia, y cómo va. */
+    data class Remote(
+        val target: Int,
+        val owner: MeshProtos.User? = null,
+        val device: DeviceConfig? = null,
+        val lora: LoRaConfig? = null,
+        val position: PositionConfig? = null,
+        val working: String? = null,
+        val error: String? = null,
+        val done: String? = null,
+    ) {
+        val loaded get() = owner != null && device != null && lora != null && position != null
+    }
+
+    /** Cambios para un nodo a distancia: solo lo que no puede dejarlo incomunicado. */
+    data class RemoteEdits(
+        val longName: String,
+        val shortName: String,
+        val role: DeviceConfig.Role,
+        val rebroadcast: DeviceConfig.RebroadcastMode,
+        val hopLimit: Int,
+        val txPower: Int,
+        val positionSecs: Int,
+        /** true = fijarlo donde está ahora; false = sacar la posición fija; null = no tocar. */
+        val fixedHere: Boolean?,
+    )
+
+    private class RemoteFailure(msg: String) : Exception(msg)
+
+    private val _remote = MutableStateFlow<Remote?>(null)
+    val remote: StateFlow<Remote?> = _remote
+    private var remoteJob: Job? = null
+    @Volatile private var remotePasskey: ByteString? = null
+    @Volatile private var remotePasskeyAt = 0L
+    /** Pedidos esperando respuesta (por id del paquete): la respuesta, o un error de ruteo. */
+    private val remoteWaiting = java.util.concurrent.ConcurrentHashMap<Int, kotlinx.coroutines.CompletableDeferred<AdminMessage?>>()
+    /** Ids de los pedidos: esos no se dan por cumplidos con el ACK, esperan la respuesta. */
+    private val remoteAsks: MutableSet<Int> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** null si se puede intentar administrar a [num]; si no, por qué (en criollo). */
+    fun remoteProblem(num: Int): String? {
+        val me = _myNodeNum.value ?: return "sin conexión con el nodo"
+        if (BuildConfig.DEMO || link.value != LinkState.Connected) return "sin conexión con el nodo"
+        if (num == me) return "es tu propio nodo: sus ajustes están en Ajustes"
+        if (_security.value?.publicKey?.size() != 32) return "tu nodo necesita firmware 2.5 o más nuevo"
+        if (!publicKeys.containsKey(num)) return "todavía no tengo la llave de ese nodo: esperá a que mande su ficha (pasa solo cada tanto)"
+        return null
+    }
+
+    /** Abre la administración de [num]: le pide nombre, rol, radio y posición. */
+    fun remoteOpen(num: Int) {
+        remoteProblem(num)?.let { _remote.value = Remote(num, error = it); return }
+        if (_remote.value?.target != num) { remotePasskey = null; remotePasskeyAt = 0 }
+        _remote.value = Remote(num, working = "Pidiéndole sus datos…")
+        remoteJob?.cancel()
+        remoteJob = viewModelScope.launch {
+            try {
+                val o = remoteAsk(num, AdminMessage.newBuilder().setGetOwnerRequest(true).build(), "su nombre")
+                _remote.update { it?.copy(owner = o.getOwnerResponse, working = "Pidiéndole el rol…") }
+                val d = remoteAsk(num, configRequest(AdminMessage.ConfigType.DEVICE_CONFIG), "el rol")
+                _remote.update { it?.copy(device = d.getConfigResponse.device, working = "Pidiéndole la radio…") }
+                val l = remoteAsk(num, configRequest(AdminMessage.ConfigType.LORA_CONFIG), "la radio")
+                _remote.update { it?.copy(lora = l.getConfigResponse.lora, working = "Pidiéndole la posición…") }
+                val p = remoteAsk(num, configRequest(AdminMessage.ConfigType.POSITION_CONFIG), "la posición")
+                _remote.update { it?.copy(position = p.getConfigResponse.position, working = null) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _remote.update { it?.copy(working = null, error = e.message ?: "no se pudo") }
+            }
+        }
+    }
+
+    /** Guarda los cambios en el nodo a distancia, todos juntos (begin/commit de edición). */
+    fun remoteSave(e: RemoteEdits) {
+        val r = _remote.value ?: return
+        val owner = r.owner ?: return
+        val device = r.device ?: return
+        val lora = r.lora ?: return
+        val pos = r.position ?: return
+        remoteProblem(r.target)?.let { _remote.value = r.copy(error = it); return }
+        val num = r.target
+        val newOwner = owner.toBuilder().setLongName(e.longName.trim()).setShortName(e.shortName.trim()).build().takeIf { it != owner }
+        val newDevice = device.toBuilder().setRole(e.role).setRebroadcastMode(e.rebroadcast).build().takeIf { it != device }
+        // Solo saltos y potencia: región, preset, slot y canales no se tocan a distancia (si quedan mal, el
+        // nodo deja de oírnos y hay que ir hasta donde está).
+        val newLora = lora.toBuilder().setHopLimit(e.hopLimit).setTxPower(e.txPower).build().takeIf { it != lora }
+        val newPos = pos.toBuilder().setPositionBroadcastSecs(e.positionSecs).build().takeIf { it != pos }
+        val here = _nodes.value[num]?.takeIf { it.lat != null && it.lon != null }
+        val fix = e.fixedHere?.takeIf { it != pos.fixedPosition }
+        if (fix == true && here == null) { _remote.value = r.copy(error = "no sé dónde está ese nodo: no lo puedo fijar ahí"); return }
+        if (newOwner == null && newDevice == null && newLora == null && newPos == null && fix == null) {
+            _remote.value = r.copy(done = "No había nada para cambiar.", error = null); return
+        }
+        _remote.value = r.copy(working = "Mandando los cambios…", error = null, done = null)
+        remoteJob?.cancel()
+        remoteJob = viewModelScope.launch {
+            try {
+                // Sin sesión vigente (vale 5 min), pedir algo chico para que mande una nueva.
+                if (remotePasskey == null || System.currentTimeMillis() - remotePasskeyAt > REMOTE_SESSION_MS) {
+                    _remote.update { it?.copy(working = "Abriendo la sesión…") }
+                    remoteAsk(num, AdminMessage.newBuilder().setGetOwnerRequest(true).build(), "la sesión")
+                }
+                val steps = buildList<Pair<String, AdminMessage.Builder>> {
+                    add("Empezando…" to AdminMessage.newBuilder().setBeginEditSettings(true))
+                    newOwner?.let { add("Cambiando el nombre…" to AdminMessage.newBuilder().setSetOwner(it)) }
+                    newDevice?.let { add("Cambiando el rol…" to AdminMessage.newBuilder().setSetConfig(Config.newBuilder().setDevice(it))) }
+                    newLora?.let { add("Cambiando saltos y potencia…" to AdminMessage.newBuilder().setSetConfig(Config.newBuilder().setLora(it))) }
+                    newPos?.let { add("Cambiando la posición…" to AdminMessage.newBuilder().setSetConfig(Config.newBuilder().setPosition(it))) }
+                    when (fix) {
+                        true -> add("Fijando la posición…" to AdminMessage.newBuilder().setSetFixedPosition(
+                            MeshProtos.Position.newBuilder()
+                                .setLatitudeI((here!!.lat!! * 1e7).roundToInt())
+                                .setLongitudeI((here.lon!! * 1e7).roundToInt())
+                                .apply { here.alt?.let { setAltitude(it) } }
+                                .setLocationSource(MeshProtos.Position.LocSource.LOC_MANUAL)))
+                        false -> add("Sacando la posición fija…" to AdminMessage.newBuilder().setRemoveFixedPosition(true))
+                        null -> Unit
+                    }
+                    add("Guardando…" to AdminMessage.newBuilder().setCommitEditSettings(true))
+                }
+                for ((text, msg) in steps) {
+                    _remote.update { it?.copy(working = text) }
+                    remoteTell(num, msg)
+                }
+                _remote.update {
+                    it?.copy(
+                        working = null, done = "Listo: el nodo guardó los cambios (puede reiniciarse).",
+                        owner = newOwner ?: it.owner, device = newDevice ?: it.device,
+                        lora = newLora ?: it.lora,
+                        position = (newPos ?: it.position)?.let { p -> if (fix != null) p.toBuilder().setFixedPosition(fix).build() else p },
+                    )
+                }
+            } catch (ex: Exception) {
+                if (ex is kotlinx.coroutines.CancellationException) throw ex
+                _remote.update { it?.copy(working = null, error = ex.message ?: "no se pudo") }
+            }
+        }
+    }
+
+    /** Reinicia el nodo a distancia en 5 s. */
+    fun remoteReboot() {
+        val r = _remote.value ?: return
+        remoteProblem(r.target)?.let { _remote.value = r.copy(error = it); return }
+        _remote.value = r.copy(working = "Mandando el reinicio…", error = null, done = null)
+        remoteJob?.cancel()
+        remoteJob = viewModelScope.launch {
+            try {
+                if (remotePasskey == null || System.currentTimeMillis() - remotePasskeyAt > REMOTE_SESSION_MS) {
+                    remoteAsk(r.target, AdminMessage.newBuilder().setGetOwnerRequest(true).build(), "la sesión")
+                }
+                remoteTell(r.target, AdminMessage.newBuilder().setRebootSeconds(5))
+                _remote.update { it?.copy(working = null, done = "Se reinicia en 5 segundos.") }
+            } catch (ex: Exception) {
+                if (ex is kotlinx.coroutines.CancellationException) throw ex
+                _remote.update { it?.copy(working = null, error = ex.message ?: "no se pudo") }
+            }
+        }
+    }
+
+    fun remoteClose() {
+        remoteJob?.cancel()
+        _remote.value = null
+    }
+
+    private fun configRequest(t: AdminMessage.ConfigType) = AdminMessage.newBuilder().setGetConfigRequest(t).build()
+
+    /** Pide algo y espera la respuesta (con el reintento de la malla). */
+    private suspend fun remoteAsk(num: Int, msg: AdminMessage, what: String): AdminMessage =
+        remoteSend(num, msg, wantResponse = true)
+            ?: throw RemoteFailure("no llegó la respuesta con $what")
+
+    /** Manda un cambio (con la sesión) y espera la confirmación de entrega del nodo. */
+    private suspend fun remoteTell(num: Int, msg: AdminMessage.Builder) {
+        val key = remotePasskey ?: throw RemoteFailure("la sesión venció: tocá Guardar de nuevo")
+        remoteSend(num, msg.setSessionPasskey(key).build(), wantResponse = false)
+    }
+
+    private suspend fun remoteSend(num: Int, msg: AdminMessage, wantResponse: Boolean): AdminMessage? {
+        val id = newPacketId()
+        val wait = kotlinx.coroutines.CompletableDeferred<AdminMessage?>()
+        remoteWaiting[id] = wait
+        if (wantResponse) remoteAsks += id
+        try {
+            val packet = MeshPacket.newBuilder()
+                .setTo(num)
+                .setId(id)
+                .setChannel(0)
+                .setWantAck(true)
+                .setPkiEncrypted(true)
+                .setDecoded(
+                    MeshProtos.Data.newBuilder().setPortnum(PortNum.ADMIN_APP)
+                        .setPayload(msg.toByteString()).setWantResponse(wantResponse),
+                )
+                .build()
+            ble.send(ToRadio.newBuilder().setPacket(packet).build())
+            // El ACK de un cambio completa con null: no confundirlo con que se venció el tiempo.
+            val got = withTimeoutOrNull(REMOTE_TIMEOUT_MS) { Result.success(wait.await()) }
+                ?: throw RemoteFailure("no contestó: puede estar lejos o apagado (probá Trazar ruta)")
+            return got.getOrNull()
+        } finally {
+            remoteWaiting.remove(id)
+            remoteAsks -= id
+        }
+    }
+
+    /** Respuesta de admin de otro nodo. Devuelve true si era de una sesión remota. */
+    private fun onRemoteAdmin(p: MeshPacket, a: AdminMessage): Boolean {
+        val r = _remote.value ?: return false
+        if (p.from != r.target) return false
+        if (a.sessionPasskey.size() > 0) { remotePasskey = a.sessionPasskey; remotePasskeyAt = System.currentTimeMillis() }
+        remoteWaiting[p.decoded.requestId]?.complete(a)
+        return true
+    }
+
+    /** Confirmación o error de ruteo de un paquete de admin remoto. Devuelve true si era uno. */
+    private fun onRemoteRouting(p: MeshPacket, reqId: Int): Boolean {
+        val wait = remoteWaiting[reqId] ?: return false
+        val r = try { Routing.parseFrom(p.decoded.payload) } catch (e: Exception) { return true }
+        if (r.variantCase != Routing.VariantCase.ERROR_REASON) return true
+        val target = _remote.value?.target
+        if (r.errorReason == Routing.Error.NONE) {
+            // ACK del destino = le llegó. Para un cambio, alcanza; un pedido sigue esperando la respuesta.
+            if (p.from == target && reqId !in remoteAsks) wait.complete(null)
+            return true
+        }
+        wait.completeExceptionally(RemoteFailure(remoteErrorText(r.errorReason)))
+        return true
+    }
+
+    private fun remoteErrorText(e: Routing.Error): String = when (e) {
+        Routing.Error.ADMIN_PUBLIC_KEY_UNAUTHORIZED, Routing.Error.NOT_AUTHORIZED ->
+            "ese nodo no te autorizó: conectate a él una vez y en Ajustes → Nodo → Administradores elegí tu nodo"
+        Routing.Error.ADMIN_BAD_SESSION_KEY -> "la sesión venció: tocá de nuevo"
+        Routing.Error.PKI_FAILED, Routing.Error.PKI_UNKNOWN_PUBKEY, Routing.Error.PKI_SEND_FAIL_PUBLIC_KEY ->
+            "le falta tu llave o a vos la suya: esperá a que los dos manden su ficha y probá de nuevo"
+        Routing.Error.MAX_RETRANSMIT, Routing.Error.NO_ROUTE, Routing.Error.TIMEOUT, Routing.Error.NO_RESPONSE ->
+            "no llega hasta ese nodo (probá Trazar ruta)"
+        else -> routingErrorText(e)
     }
 
     /** Pide al nodo sus mensajes rápidos (llegan por [canned]). */
@@ -2156,6 +2456,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         if (n.num == _myNodeNum.value && n.hasUser()) _owner.value = n.user
         if (n.hasUser() && n.num != _myNodeNum.value) markGroup(n.num, n.channel)
         if (n.hasUser()) rememberIdent(n.num, n.user)
+        if (n.hasUser()) rememberKey(n.num, n.user)
         // Sin ficha en el nodo conectado: lo último que la app supo de él (nombre, rol, placa).
         val known = if (n.hasUser()) null else idents[n.num] ?: _nodes.value[n.num]?.takeIf { !it.noIdent }?.let {
             Ident(it.longName, it.shortName, it.role, it.hw)

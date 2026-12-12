@@ -442,6 +442,9 @@ private fun SettingsContent(
                 }
             }
 
+            // ---------- Administradores (administración a distancia) ----------
+            AdminsPanel(vm)
+
             // ---------- Mantenimiento ----------
             HudPanel(Modifier.fillMaxWidth(), title = "Mantenimiento") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -628,7 +631,7 @@ private fun SettingsContent(
 // ---------- piezas de UI ----------
 
 @Composable
-private fun <T> Select(
+internal fun <T> Select(
     label: String,
     value: T,
     options: List<T>,
@@ -755,12 +758,12 @@ private fun WifiPanel(vm: MeshViewModel) {
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = HudTextDim, modifier = Modifier.padding(top = 4.dp))
 }
 
 @Composable
-private fun Warn(text: String, color: Color = SigFair) {
+internal fun Warn(text: String, color: Color = SigFair) {
     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Top) {
         Text("▲", color = color, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.width(6.dp))
@@ -852,7 +855,7 @@ private fun useFix(loc: Location, set: (String, String, Int?) -> Unit) {
 }
 
 /** Roles vigentes (sin los deprecados), en el orden en que conviene elegirlos. */
-private val ROLES: List<Pair<Role, String>> = listOf(
+internal val ROLES: List<Pair<Role, String>> = listOf(
     Role.CLIENT to "Lo normal: manda y recibe, y repite lo que oye.",
     Role.CLIENT_MUTE to "No repite nada. Para un nodo pegado a otro del grupo, así no duplican.",
     Role.CLIENT_HIDDEN to "Transmite lo mínimo indispensable (sigilo o ahorro de batería).",
@@ -866,9 +869,9 @@ private val ROLES: List<Pair<Role, String>> = listOf(
     Role.TAK_TRACKER to "Para ATAK: manda la posición seguido y reduce lo demás.",
 )
 
-private val WARN_ROLES = setOf(Role.ROUTER, Role.ROUTER_LATE, Role.SENSOR, Role.TRACKER, Role.TAK_TRACKER)
+internal val WARN_ROLES = setOf(Role.ROUTER, Role.ROUTER_LATE, Role.SENSOR, Role.TRACKER, Role.TAK_TRACKER)
 
-private fun roleName(r: Role): String = when (r) {
+internal fun roleName(r: Role): String = when (r) {
     Role.CLIENT -> "Cliente"
     Role.CLIENT_MUTE -> "Cliente mudo"
     Role.CLIENT_HIDDEN -> "Cliente oculto"
@@ -883,7 +886,7 @@ private fun roleName(r: Role): String = when (r) {
     else -> r.name.lowercase().replace('_', ' ')
 }
 
-private val REBROADCAST: List<Pair<RebroadcastMode, String>> = listOf(
+internal val REBROADCAST: List<Pair<RebroadcastMode, String>> = listOf(
     RebroadcastMode.ALL to "Repite todo, también lo de otras redes con la misma radio. Lo normal: ayuda a todos.",
     RebroadcastMode.LOCAL_ONLY to "Solo lo de sus propios canales; ignora redes ajenas.",
     RebroadcastMode.KNOWN_ONLY to "Como el anterior, y además solo de nodos que ya conoce.",
@@ -891,7 +894,7 @@ private val REBROADCAST: List<Pair<RebroadcastMode, String>> = listOf(
     RebroadcastMode.NONE to "No repite nada (como el cliente mudo).",
 )
 
-private fun rebroadcastName(m: RebroadcastMode): String = when (m) {
+internal fun rebroadcastName(m: RebroadcastMode): String = when (m) {
     RebroadcastMode.ALL -> "Todo"
     RebroadcastMode.LOCAL_ONLY -> "Solo mis canales"
     RebroadcastMode.KNOWN_ONLY -> "Solo nodos conocidos"
@@ -900,14 +903,14 @@ private fun rebroadcastName(m: RebroadcastMode): String = when (m) {
     else -> m.name.lowercase().replace('_', ' ')
 }
 
-private val INTERVALS: List<Pair<Int, String>> = listOf(
+internal val INTERVALS: List<Pair<Int, String>> = listOf(
     60 to "1 min", 120 to "2 min", 300 to "5 min", 600 to "10 min", 900 to "15 min",
     1800 to "30 min", 3600 to "1 h", 3 * 3600 to "3 h", 12 * 3600 to "12 h", 24 * 3600 to "24 h",
 )
 private val SMART_DISTANCES = listOf(10, 25, 50, 100, 250, 500)
 private val SMART_INTERVALS = listOf(15, 30, 60, 120, 300, 600)
 
-private fun intervalName(s: Int): String = when {
+internal fun intervalName(s: Int): String = when {
     s == 0 -> "por defecto"
     s % 3600 == 0 -> "${s / 3600} h"
     s % 60 == 0 -> "${s / 60} min"
@@ -947,7 +950,7 @@ private fun frequencyText(region: RegionCode, p: ModemPreset, slot: Int): String
 }
 
 /** Potencias para elegir, hasta el máximo legal de la región (el firmware además lo limita al de la radio). */
-private fun txPowersFor(region: RegionCode): List<Int> {
+internal fun txPowersFor(region: RegionCode): List<Int> {
     val max = Regions.band(region)?.maxDbm ?: 30
     return listOf(0) + listOf(30, 27, 24, 22, 20, 17, 14, 10, 7).filter { it <= max }
 }
@@ -967,7 +970,7 @@ private fun firmwareWarning(version: String?): String? {
 }
 
 /** Si el valor actual no está en la lista (lo puso otra app), lo agrega para no perderlo. */
-private fun <T> withCurrent(options: List<T>, current: T): List<T> =
+internal fun <T> withCurrent(options: List<T>, current: T): List<T> =
     if (current in options) options else options + current
 
 /** Canales que cambian: precisión por canal y, si se eligió otro principal, el intercambio con el 0. */
