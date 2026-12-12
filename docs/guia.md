@@ -7,6 +7,7 @@ nodos ni las posiciones son de nadie real.
 
 - [El mapa y los nodos](#el-mapa-y-los-nodos)
 - [La ficha de un nodo](#la-ficha-de-un-nodo)
+- [Administrar un nodo a distancia](#administrar-un-nodo-a-distancia)
 - [Ir a un nodo o waypoint](#ir-a-un-nodo-o-waypoint)
 - [Alcance y perfil del terreno](#alcance-y-perfil-del-terreno)
 - [Mensajes](#mensajes)
@@ -68,6 +69,37 @@ Los favoritos importan en el rol **Base**: el nodo les da prioridad a sus mensaj
 **Nodos** está lo mismo en lista: primero los del grupo y después los repetidores y otros. Mantené
 apretado un nodo de la lista para verlo en el mapa. Los waypoints tienen su propia ficha (quién lo puso,
 si vence, a qué distancia está) y se crean con un toque largo en el mapa.
+
+## Administrar un nodo a distancia
+
+Desde la versión 2.5 podés cambiarle los ajustes a otro nodo del grupo **por radio**: el repetidor del
+techo o del cerro, una base, el nodo de alguien de la familia. Usa la administración remota de Meshtastic
+(firmware 2.5 o más nuevo): los mensajes van cifrados con las llaves de los dos nodos y solo los acepta si
+el que manda está autorizado.
+
+**1. Autorizar (una vez, conectado al nodo que vas a administrar).** En Ajustes → Nodo →
+**Administradores** elegís de la lista del grupo quién lo puede administrar y tocás *Autorizar*. Entran
+hasta 3. La app copia la llave pública sola; solo aparecen los del grupo que ya mandaron su ficha (pasa
+solo cada tanto, o con *Pedir datos* en su ficha). El nodo guarda y se reinicia, y la app se reconecta.
+*Quitar* le saca el permiso a alguien.
+
+**2. Administrar.** Conectado a tu nodo autorizado, abrís la ficha del otro → **Más → Administrar**. La
+app le pide sus datos (tarda unos segundos por paso, más si está a varios saltos) y muestra:
+
+- nombre largo y corto;
+- rol y qué repite;
+- saltos y potencia;
+- cada cuánto manda la posición, y fijarla donde está ahora o sacarle la fija;
+- reiniciarlo.
+
+*Guardar* manda todo junto en una sola tanda y el nodo lo aplica al final (algunos cambios lo reinician).
+
+**Lo que no se cambia a distancia:** región, modo de la radio, slot y canales. Si eso queda mal, el nodo
+deja de oír al resto y hay que ir hasta donde está: por eso la app no lo ofrece.
+
+Si algo falla, la app lo dice en criollo: "ese nodo no te autorizó", "no llega hasta ese nodo (probá
+Trazar ruta)", "le falta tu llave"… Si el nodo se reinició en el medio, no pasa nada: cada vez que
+guardás, la app abre una sesión nueva.
 
 ## Ir a un nodo o waypoint
 

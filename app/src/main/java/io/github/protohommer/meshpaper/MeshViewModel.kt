@@ -75,8 +75,6 @@ const val NO_RSSI = Int.MIN_VALUE
 private const val RECONNECT_TOTAL_MS = 120_000L
 /** Administradores que acepta un nodo (security.admin_key). */
 const val MAX_ADMINS = 3
-/** La sesión de admin dura 300 s en el firmware: la renovamos un poco antes. */
-private const val REMOTE_SESSION_MS = 240_000L
 /** Cuánto esperar cada respuesta de un nodo a distancia (varios saltos, con reintentos). */
 private const val REMOTE_TIMEOUT_MS = 60_000L
 
@@ -2253,11 +2251,10 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         remoteJob?.cancel()
         remoteJob = viewModelScope.launch {
             try {
-                // Sin sesión vigente (vale 5 min), pedir algo chico para que mande una nueva.
-                if (remotePasskey == null || System.currentTimeMillis() - remotePasskeyAt > REMOTE_SESSION_MS) {
-                    _remote.update { it?.copy(working = "Abriendo la sesión…") }
-                    remoteAsk(num, AdminMessage.newBuilder().setGetOwnerRequest(true).build(), "la sesión")
-                }
+                // Sesión nueva siempre: si el nodo se reinició, la vieja ya no vale, y el firmware igual
+                // contesta con un ACK común (descarta el error porque el cambio no pide respuesta).
+                _remote.update { it?.copy(working = "Abriendo la sesión…") }
+                remoteAsk(num, AdminMessage.newBuilder().setGetOwnerRequest(true).build(), "la sesión")
                 val steps = buildList<Pair<String, AdminMessage.Builder>> {
                     add("Empezando…" to AdminMessage.newBuilder().setBeginEditSettings(true))
                     newOwner?.let { add("Cambiando el nombre…" to AdminMessage.newBuilder().setSetOwner(it)) }
@@ -2303,9 +2300,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         remoteJob?.cancel()
         remoteJob = viewModelScope.launch {
             try {
-                if (remotePasskey == null || System.currentTimeMillis() - remotePasskeyAt > REMOTE_SESSION_MS) {
-                    remoteAsk(r.target, AdminMessage.newBuilder().setGetOwnerRequest(true).build(), "la sesión")
-                }
+                remoteAsk(r.target, AdminMessage.newBuilder().setGetOwnerRequest(true).build(), "la sesión")
                 remoteTell(r.target, AdminMessage.newBuilder().setRebootSeconds(5))
                 _remote.update { it?.copy(working = null, done = "Se reinicia en 5 segundos.") }
             } catch (ex: Exception) {

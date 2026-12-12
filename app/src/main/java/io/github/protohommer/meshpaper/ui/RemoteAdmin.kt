@@ -128,10 +128,8 @@ fun RemoteAdminDialog(vm: MeshViewModel, num: Int, onClose: () -> Unit) {
         onDismissRequest = close,
         title = { Text("Administrar $name") },
         text = {
-            Column(
-                Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // El estado va fuera del scroll: así se ve aunque estés abajo, en la posición o el reinicio.
                 state?.working?.let {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -145,6 +143,10 @@ fun RemoteAdminDialog(vm: MeshViewModel, num: Int, onClose: () -> Unit) {
                 if (!loaded && !busy && state?.error != null) {
                     TextButton(onClick = { vm.remoteOpen(num) }) { Text("Reintentar") }
                 }
+            Column(
+                Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 if (loaded && owner != null && device != null && lora != null && pos != null) {
                     OutlinedTextField(
                         value = longName, onValueChange = { if (it.toByteArray().size <= MAX_LONG) longName = it },
@@ -180,6 +182,7 @@ fun RemoteAdminDialog(vm: MeshViewModel, num: Int, onClose: () -> Unit) {
                     TextButton(onClick = { askReboot = true }, enabled = !busy) { Text("Reiniciar el nodo", color = HudText) }
                 }
                 Spacer(Modifier.height(2.dp))
+            }
             }
         },
         confirmButton = {

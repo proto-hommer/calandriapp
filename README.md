@@ -3,7 +3,7 @@
 **Tu grupo en el mapa y mensajes entre todos, donde no hay señal de celular.**
 Una app Android para nodos Meshtastic, pensada para salir al campo: sin cuentas, sin nube y sin internet.
 
-Versión **2.4.13** | Android 8 o más nuevo | *powered by Meshtastic®*
+Versión **2.5.0** | Android 8 o más nuevo | *powered by Meshtastic®*
 
 [![Descargar APK](https://img.shields.io/github/v/release/proto-hommer/calandriapp?label=descargar%20APK&color=2ea44f)](https://github.com/proto-hommer/calandriapp/releases/latest)
 
@@ -61,7 +61,7 @@ app que prefiera.
 <a id="descargar-e-instalar"></a>
 <p><img src="docs/img/titulos/descargar-e-instalar.png" alt="Descargar e instalar" width="100%"/></p>
 
-1. Bajá el `CalandriApp-2.4.13.apk` de la [última versión](https://github.com/proto-hommer/calandriapp/releases/latest).
+1. Bajá el `CalandriApp-2.5.0.apk` de la [última versión](https://github.com/proto-hommer/calandriapp/releases/latest).
 2. Abrilo en el celular y dale permiso para **instalar apps de origen desconocido**.
 3. Abrí CalandriApp, dale los permisos de **Bluetooth** y **ubicación**, tocá **BUSCAR** y
    **EMPAREJAR** tu nodo. El PIN por defecto es `123456`, o el que muestre la pantalla del nodo.
@@ -176,6 +176,28 @@ responder rápido "¿dónde está y cómo llego?".
 </td>
 </tr>
 <tr>
+<td><img src="docs/img/administrar.png" alt="Administrar un nodo a distancia" width="100%"/></td>
+<td>
+
+### Administrar un nodo a distancia (nuevo en 2.5)
+
+El repetidor del techo, el del cerro o el nodo de un familiar se configuran **desde tu celular, por
+radio**, sin subir ni ir hasta donde está. Una sola vez, conectado a ese nodo, en Ajustes → Nodo →
+**Administradores** elegís de la lista del grupo quién lo puede administrar (hasta 3). Después, desde
+la ficha del nodo → Más → **Administrar**, le cambiás el nombre, el rol, qué repite, los saltos, la
+potencia, cada cuánto manda la posición, le fijás la posición o lo reiniciás. Va cifrado de punta a
+punta con las llaves de los nodos.
+
+La región, el modo de la radio y los canales **no** se tocan a distancia, a propósito: si quedan mal, el
+nodo deja de oírte y hay que ir a buscarlo. Así no hay forma de dejarlo colgado.
+
+**Frente a la oficial:** la oficial también lo permite, pero hay que copiar y pegar la llave pública en
+base64 y entrar a un menú con todas las opciones juntas. Acá elegís a la persona de una lista y ves
+solo lo que tiene sentido cambiar de lejos.
+
+</td>
+</tr>
+<tr>
 <td><img src="docs/img/cuadricula.png" alt="Mapas sin conexión" width="100%"/></td>
 <td>
 
@@ -216,6 +238,7 @@ Para chusmear cómo se ve cada parte de la app. Las capturas usan un grupo de ej
 <tr><td align="center" width="33%"><img src="docs/img/chat.png" alt="Mensajes" width="100%"/><br/><sub>Mensajes</sub></td><td align="center" width="33%"><img src="docs/img/grupo.png" alt="Grupo y QR" width="100%"/><br/><sub>Grupo y QR</sub></td><td align="center" width="33%"><img src="docs/img/waypoint.png" alt="Waypoint" width="100%"/><br/><sub>Waypoint</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/img/ir-a.png" alt="IR: la ruta" width="100%"/><br/><sub>IR: la ruta</sub></td><td align="center" width="33%"><img src="docs/img/navegacion.png" alt="IR: navegación guiada" width="100%"/><br/><sub>IR: navegación guiada</sub></td><td align="center" width="33%"><img src="docs/img/alcance.png" alt="Cobertura" width="100%"/><br/><sub>Cobertura</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/img/perfil-pasa.png" alt="Perfil: pasa" width="100%"/><br/><sub>Perfil: pasa</sub></td><td align="center" width="33%"><img src="docs/img/perfil-no-pasa.png" alt="Perfil: no pasa" width="100%"/><br/><sub>Perfil: no pasa</sub></td><td align="center" width="33%"><img src="docs/img/cuadricula.png" alt="Mapas sin conexión" width="100%"/><br/><sub>Mapas sin conexión</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/img/administrar.png" alt="Administrar a distancia" width="100%"/><br/><sub>Administrar a distancia</sub></td><td align="center" width="33%"><img src="docs/img/administradores.png" alt="Administradores" width="100%"/><br/><sub>Quién te puede administrar</sub></td><td align="center" width="33%"></td></tr>
 <tr><td align="center" width="33%"><img src="docs/img/ajustes.png" alt="Ajustes" width="100%"/><br/><sub>Ajustes</sub></td><td align="center" width="33%"><img src="docs/img/modo-dia.png" alt="Modo día: mapa" width="100%"/><br/><sub>Modo día: mapa</sub></td><td align="center" width="33%"><img src="docs/img/modo-dia-nodos.png" alt="Modo día: nodos" width="100%"/><br/><sub>Modo día: nodos</sub></td></tr>
 </table>
 
