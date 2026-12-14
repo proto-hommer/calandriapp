@@ -1,5 +1,7 @@
 package io.github.protohommer.meshpaper.ui
 
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Switch
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -97,6 +99,19 @@ fun GroupScreen(vm: MeshViewModel, onBack: () -> Unit) {
                                     " · ${vm.groupMemberCount(g.index)} miembros oídos",
                                 maxLines = 2,
                             )
+                            // A los otros grupos tu ubicación no sale sola: se prende acá, por grupo.
+                            val autoCh = remember(channels) { io.github.protohommer.meshpaper.mesh.PositionShare.appChannels(channels) }
+                            if (g.index in autoCh) {
+                                val auto by vm.autoPosChannels.collectAsState()
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        if (g.index in auto) "Le llega tu ubicación sola (cada 5 min, o antes si te movés)"
+                                        else "Tu ubicación no le llega sola (solo si la mandás vos)",
+                                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    Switch(checked = g.index in auto, onCheckedChange = { vm.setAutoPosition(g.index, it) })
+                                }
+                            }
                             if (openQr == g.index) vm.groupChannelSet(g.index)?.let { QrCard(Group.toUrl(it)) }
                             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

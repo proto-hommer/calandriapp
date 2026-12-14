@@ -438,9 +438,24 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Compartir la posición del celular con el grupo (a través del nodo). */
-    private val _sharePosition = MutableStateFlow(prefs.getBoolean("sharePosition", true))
+    /** Compartir la posición del celular con el grupo (a través del nodo). Apagado hasta que lo decidas. */
+    private val _sharePosition = MutableStateFlow(prefs.getBoolean("sharePosition", false))
     val sharePosition: StateFlow<Boolean> = _sharePosition
+    /** ¿Ya se preguntó (o se tocó el interruptor)? Si no, la app pregunta una vez al conectar. */
+    private val _shareDecided = MutableStateFlow(prefs.contains("sharePosition"))
+    val shareDecided: StateFlow<Boolean> = _shareDecided
+
+    /** Canales (no el principal) a los que la app manda tu ubicación sola. Apagados de entrada: se prenden por grupo. */
+    private val _autoPosChannels = MutableStateFlow(
+        prefs.getStringSet("autoPosChannels", emptySet())!!.mapNotNull { it.toIntOrNull() }.toSet())
+    val autoPosChannels: StateFlow<Set<Int>> = _autoPosChannels
+
+    fun setAutoPosition(channel: Int, on: Boolean) {
+        val now = if (on) _autoPosChannels.value + channel else _autoPosChannels.value - channel
+        _autoPosChannels.value = now
+        prefs.edit().putStringSet("autoPosChannels", now.map { it.toString() }.toSet()).apply()
+        if (on) groupPosSent.remove(channel) // que salga en la próxima vuelta
+    }
 
     /** Último fix del teléfono (aunque no se haya mandado). */
     private val _myFix = MutableStateFlow<Location?>(null)
@@ -621,6 +636,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     fun setSharePosition(on: Boolean) {
         prefs.edit().putBoolean("sharePosition", on).apply()
         _sharePosition.value = on
+        _shareDecided.value = true
         updateLocationUpdates()
     }
 
@@ -1790,7 +1806,9 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun sendGroupPositions() {
         val me = _myNodeNum.value ?: return
-        val targets = PositionShare.appChannels(_channels.value)
+        // Solo los grupos que prendiste, y nada si no compartís tu ubicación (salvo un nodo fijo: esa la elegiste en el nodo).
+        if (!_sharePosition.value && _position.value?.fixedPosition != true) return
+        val targets = PositionShare.appChannels(_channels.value).filterKeys { it in _autoPosChannels.value }
         if (targets.isEmpty()) return
         val (lat, lon) = groupPositionSource(me) ?: return
         val now = System.currentTimeMillis()

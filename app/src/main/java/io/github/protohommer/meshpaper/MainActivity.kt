@@ -237,6 +237,30 @@ fun App(vm: MeshViewModel) {
     // Qué chat está a la vista: de ese no se avisa.
     androidx.compose.runtime.SideEffect { vm.viewingConv = if (tab == Tab.CHATS) chat else null }
 
+    // Compartir la ubicación: se pregunta una vez, al conectar (no arranca prendido solo).
+    val shareDecided by vm.shareDecided.collectAsState()
+    if (connected && !shareDecided) {
+        val ctx = LocalContext.current
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("¿Compartís tu ubicación con el grupo?") },
+            text = {
+                Text(
+                    "La ubicación la pone el celular y le llega a tu grupo por el canal privado, mientras la app está " +
+                        "conectada al nodo. Sirve para que te vean en el mapa. Lo podés cambiar cuando quieras en " +
+                        "Nodos → Tu posición al grupo."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setSharePosition(true)
+                    if (!hasLocation(ctx)) launcher.launch(locationPermissions)
+                }) { Text("Sí, compartir") }
+            },
+            dismissButton = { TextButton(onClick = { vm.setSharePosition(false) }) { Text("No por ahora") } },
+        )
+    }
+
     // Cartel de mensaje nuevo dentro de la app (si estás en otra pantalla).
     var banner by remember { mutableStateOf<io.github.protohommer.meshpaper.mesh.ChatMsg?>(null) }
     LaunchedEffect(Unit) { vm.incoming.collect { banner = it } }
