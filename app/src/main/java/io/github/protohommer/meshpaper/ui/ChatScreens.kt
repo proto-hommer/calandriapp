@@ -164,6 +164,12 @@ fun ChatScreen(vm: MeshViewModel, conv: String, onBack: () -> Unit, onCoord: (Do
                     quote = m.replyTo?.let { quoted?.let { q -> nameOf(q) to q.text } ?: (null to "un mensaje que no está acá") },
                     onQuote = quoted?.let { q -> { scope.launch { list.animateScrollToItem(msgs.indexOf(q).coerceAtLeast(0)) } } },
                     onCoord = onCoord,
+                    relayName = m.relay?.let { r ->
+                        // El ACK solo trae el último byte del repetidor: si un solo vecino termina así, es ese.
+                        val cands = nodes.values.filter { (it.num and 0xFF) == r && it.num != vm.myNodeNum.value }
+                        val near = cands.filter { it.hopsAway == 0 }.ifEmpty { cands }
+                        near.singleOrNull()?.let { it.shortName.ifEmpty { it.id.takeLast(4) } }
+                    },
                 )
             }
         }
@@ -251,7 +257,9 @@ private fun Bubble(
     onReply: () -> Unit, quote: Pair<String?, String>?, onQuote: (() -> Unit)?,
     senderColor: Color? = null,
     onCoord: (Double, Double) -> Unit = { _, _ -> },
+    relayName: String? = null,
 ) {
+    var explain by remember(m.id) { mutableStateOf(false) }
     val me = io.github.protohommer.meshpaper.ui.theme.SigMe
     val bg = if (m.mine) me.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceVariant
     val fg = MaterialTheme.colorScheme.onSurface
@@ -305,11 +313,13 @@ private fun Bubble(
                 }
             }
             CoordText(m.text, fg, onCoord)
+            val channel = m.to == -1
             val status = when (m.status) {
                 MsgStatus.RECEIVED -> ""
-                MsgStatus.SENDING -> if (m.attempt > 1) " · reintentando…" else " · enviando…"
-                MsgStatus.RELAYED -> if (m.to == -1) " · ✓ salió" else " · ✓ repetido"
-                MsgStatus.DELIVERED -> " · ✓✓ entregado" + (m.hops?.let { " (${hopsText(it)})" } ?: "")
+                MsgStatus.SENDING -> if (m.attempt > 1) " · reintentando…" else " · en el nodo, saliendo…"
+                MsgStatus.RELAYED -> (if (relayName != null) " · ✓ lo repitió $relayName" else " · ✓ lo repitió un vecino") +
+                    if (channel) "" else " · en camino"
+                MsgStatus.DELIVERED -> " · ✓✓ recibido" + (m.hops?.let { " (${hopsText(it)})" } ?: "")
                 MsgStatus.FAILED -> " · ✗ ${m.error ?: "falló"} · tocá para reintentar"
             }
             val hops = if (!m.mine) m.hops?.let { " · ${hopsText(it)}" }.orEmpty() else ""
@@ -317,6 +327,20 @@ private fun Bubble(
                 timeFmt.format(Date(m.time * 1000)) + hops + status,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (m.status == MsgStatus.FAILED) MaterialTheme.colorScheme.error else fg.copy(alpha = 0.7f),
+                modifier = if (m.mine && m.status != MsgStatus.FAILED) Modifier.clickable { explain = !explain } else Modifier,
+            )
+            if (explain) Text(
+                when (m.status) {
+                    MsgStatus.SENDING -> "Tu nodo lo tiene y lo está transmitiendo. Todavía nadie lo repitió."
+                    MsgStatus.RELAYED -> if (channel)
+                        "Tu nodo oyó que un vecino lo repitió: salió a la red. En un canal nadie confirma que lo leyó " +
+                            "(Meshtastic no tiene confirmación de lectura en grupo)."
+                    else "Un vecino lo repitió y va en camino. Cuando el nodo de destino lo reciba, pasa a ✓✓ recibido. " +
+                        "Si nunca pasa, puede que no haya llegado."
+                    MsgStatus.DELIVERED -> "El nodo de destino confirmó que lo recibió. Que la persona lo haya leído, no se sabe."
+                    else -> ""
+                },
+                style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.6f),
             )
         }
     }

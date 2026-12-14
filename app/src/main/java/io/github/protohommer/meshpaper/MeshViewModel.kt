@@ -1644,12 +1644,25 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             // (oyó que otro lo repitió).
             val delivered = m.to != BROADCAST && p.from == m.to
             ackTimeouts.remove(m.id)?.cancel()
+            // Si ya estaba "repetido", un segundo repetidor no cambia nada (se queda con el primero).
+            if (!delivered && m.status == MsgStatus.RELAYED) return
+            val relay = (p.relayNode and 0xFF).takeIf { !delivered && it != 0 && it != ((_myNodeNum.value ?: 0) and 0xFF) }
             replaceMessage(m.id, m.copy(
                 status = if (delivered) MsgStatus.DELIVERED else MsgStatus.RELAYED, error = null,
                 hops = if (delivered) hopsOf(p.hopStart, p.hopLimit) else m.hops,
+                relay = relay ?: m.relay,
             ))
         } else {
-            fail(m.id, routingErrorText(r.errorReason), autoRetry = true)
+            // Reintento automático solo en privado y solo si nadie lo confirmó: en un canal, un reenvío con id
+            // nuevo puede duplicarse (el primero quizá llegó). Con el aire lleno o el tope, no se insiste.
+            val retry = m.to != BROADCAST && m.status != MsgStatus.RELAYED &&
+                r.errorReason in setOf(Routing.Error.MAX_RETRANSMIT, Routing.Error.TIMEOUT, Routing.Error.NO_RESPONSE)
+            if (m.status == MsgStatus.RELAYED && r.errorReason == Routing.Error.MAX_RETRANSMIT) {
+                // Un vecino lo repitió pero el destinatario no confirmó: queda "en camino", no "falló".
+                ackTimeouts.remove(m.id)?.cancel()
+                return
+            }
+            fail(m.id, routingErrorText(r.errorReason), autoRetry = retry)
         }
     }
 

@@ -14,8 +14,8 @@ const val MAX_TEXT_BYTES = 200
 enum class MsgStatus {
     RECEIVED,
     SENDING,    // en el nodo, esperando ACK
-    RELAYED,    // ACK implícito: otro nodo lo repitió (para broadcast es lo máximo que se sabe)
-    DELIVERED,  // ACK real del destinatario (solo DM)
+    RELAYED,    // ACK implícito: un vecino lo repitió (en un canal es lo máximo que se sabe; nadie confirma lectura)
+    DELIVERED,  // ACK real del destinatario (solo DM): su nodo lo recibió
     FAILED,
 }
 
@@ -63,6 +63,8 @@ data class ChatMsg(
     val hops: Int? = null,
     /** Id del paquete al que responde (Data.reply_id), o null si no es una respuesta. */
     val replyTo: Int? = null,
+    /** Propios repetidos: último byte del nodo que lo repitió (relay_node del ACK implícito), si el firmware lo dice. */
+    val relay: Int? = null,
 )
 
 /** Saltos de un paquete según su hop_start y hop_limit (null si el firmware no manda hop_start). */
@@ -78,7 +80,7 @@ fun hopsText(h: Int): String = when (h) {
 
 /** Texto corto en castellano para cada error de ruteo. */
 fun routingErrorText(e: Routing.Error): String = when (e) {
-    Routing.Error.MAX_RETRANSMIT -> "nadie lo recibió"
+    Routing.Error.MAX_RETRANSMIT -> "nadie lo repitió ni lo confirmó"
     Routing.Error.NO_ROUTE -> "sin ruta al destino"
     Routing.Error.GOT_NAK -> "lo rechazaron"
     Routing.Error.TIMEOUT -> "tiempo agotado"
@@ -124,6 +126,7 @@ class MessageStore(private val dir: File) {
         put("attempt", m.attempt)
         m.hops?.let { put("hops", it) }
         m.replyTo?.let { put("reply", it) }
+        m.relay?.let { put("relay", it) }
     }
 
     private fun fromJson(o: JSONObject): ChatMsg? = try {
@@ -134,6 +137,7 @@ class MessageStore(private val dir: File) {
             error = o.optString("error").ifEmpty { null }, attempt = o.optInt("attempt", 1),
             hops = if (o.has("hops")) o.getInt("hops") else null,
             replyTo = if (o.has("reply")) o.getInt("reply") else null,
+            relay = if (o.has("relay")) o.getInt("relay") else null,
         )
     } catch (e: Exception) {
         null
