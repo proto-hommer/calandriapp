@@ -953,7 +953,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             val bits = buildList {
                 if (pos?.fixedPosition == true) add("se le saca la posición fija")
                 if (pos?.positionBroadcastSmartEnabled != true) add("manda su posición al moverse (cada 25 m, no más de una por minuto)")
-                if (pos?.positionBroadcastSecs != 300) add("y si está quieto, cada 5 min")
+                if (pos?.positionBroadcastSecs != 300) add(if (isEmpty()) "si está quieto, la manda cada 5 min" else "y si está quieto, cada 5 min")
             }
             if (bits.isNotEmpty()) add("Rastreo: ${bits.joinToString(", ")}.")
         }
