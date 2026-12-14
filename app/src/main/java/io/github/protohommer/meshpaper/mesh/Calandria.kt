@@ -92,10 +92,16 @@ object Calandria {
     const val REPO_MK2 = "proto-hommer/calandria-mk2"
     private val REPOS = listOf(REPO_MK1, REPO_MK2)
 
-    fun repoOf(i: Info): String = if (i.env.startsWith("calandria-mk2")) REPO_MK2 else REPO_MK1
+    /** El repo de ese modelo; null si todavía no tiene versiones publicadas (el MK3): no se compara con otro. */
+    fun repoOf(i: Info): String? = when {
+        i.env.startsWith("calandria-mk2") -> REPO_MK2
+        i.env.startsWith("calandria-mk") && !i.env.startsWith("calandria-mk1") -> null
+        i.model.contains("MK3", ignoreCase = true) -> null
+        else -> REPO_MK1
+    }
 
     /** El último release del repo de ese nodo, si ya se consultó. */
-    fun latestFor(i: Info, all: Map<String, Release>): Release? = all[repoOf(i)]
+    fun latestFor(i: Info, all: Map<String, Release>): Release? = repoOf(i)?.let { all[it] }
 
     // ---------- Última versión publicada del firmware ----------
 

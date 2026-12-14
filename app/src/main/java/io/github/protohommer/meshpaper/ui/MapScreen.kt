@@ -1073,7 +1073,9 @@ private fun NodeCard(
         modifier.fillMaxWidth(), title = title, accent = accent, collapsed = collapsed, onToggle = onToggle, onClose = onClose,
         padding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 14.dp),
     ) {
-        Column(Modifier.padding(end = 8.dp)) {
+        // Con el teléfono apaisado la ficha no entra: se desplaza (si no, lo de "Más" queda cortado).
+        val maxCard = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 190).coerceAtLeast(180).dp
+        Column(Modifier.heightIn(max = maxCard).verticalScroll(rememberScrollState()).padding(end = 8.dp)) {
         if (stack.size > 1) {
             // Varios nodos en el mismo lugar: se elige cuál ver.
             HudLabel("${stack.size} nodos en este lugar")
@@ -1163,7 +1165,7 @@ private fun NodeCard(
             }
             HudOutlinedButton(onClick = { more = !more }, Modifier.weight(1f)) { Text(if (more) "Menos" else "Más", softWrap = false) }
         }
-        posNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = HudTextDim) }
+        if (n.num == me) posNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = HudTextDim) }
         if (sendPos) {
             val chans = remember { vm.positionChannels() }
             AlertDialog(
@@ -1270,7 +1272,7 @@ private fun NodeCard(
                 }
                 asked?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = HudTextDim) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tu ubicación ahora, solo a este nodo.", style = MaterialTheme.typography.bodySmall,
+                    Text(posNote ?: "Tu ubicación ahora, solo a este nodo.", style = MaterialTheme.typography.bodySmall,
                         color = HudTextDim, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         posNote = vm.sendMyPositionTo(n.num)?.let { "No salió: $it" }
