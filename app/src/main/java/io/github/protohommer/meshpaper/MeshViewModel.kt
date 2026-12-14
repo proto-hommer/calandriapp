@@ -1724,17 +1724,46 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
      * Manda la posición del celular ahora, a todo el grupo del canal [channel]. La automática sale
      * solo por un canal (el primero con posición); así los otros grupos también te ven.
      */
-    fun sendPositionTo(channel: Int): String? {
+    fun sendPositionTo(channel: Int): String? = sendMyPosition(BROADCAST, channel)
+
+    /**
+     * Mi ubicación ahora, a mano (como "mandar ubicación" en el nodo): a todo un canal ([to] = BROADCAST)
+     * o en privado a un nodo. Sale la del celular si es fresca; si el nodo tiene posición fija o GPS
+     * propio, la de él. Devuelve null si salió, o el motivo.
+     */
+    fun sendMyPosition(to: Int, channel: Int): String? {
         if (link.value != LinkState.Connected) return "sin conexión con el nodo"
         val me = _myNodeNum.value ?: return "sin conexión con el nodo"
-        val loc = lastFix ?: return "todavía no hay posición del celular (¿GPS prendido?)"
-        val p = PhoneLocation.toPacket(loc, me, newPacketId()).toBuilder()
-            .setTo(BROADCAST).setChannel(channel).setPriority(MeshPacket.Priority.RELIABLE).build()
+        val node = _nodes.value[me]?.let { n -> if (n.lat != null && n.lon != null) n.lat to n.lon else null }
+        val fresh = lastFix?.takeIf { System.currentTimeMillis() - it.time < 5 * 60_000 }
+        val (lat, lon) = (if (_position.value?.fixedPosition == true) node else null)
+            ?: fresh?.let { it.latitude to it.longitude } ?: node
+            ?: return "todavía no hay ubicación (¿GPS prendido y \"Compartir mi posición\" activado?)"
+        val pos = MeshProtos.Position.newBuilder()
+            .setLatitudeI((lat * 1e7).roundToInt()).setLongitudeI((lon * 1e7).roundToInt())
+            .setTime((System.currentTimeMillis() / 1000).toInt())
+            .setLocationSource(MeshProtos.Position.LocSource.LOC_EXTERNAL)
+            .build()
+        val p = MeshPacket.newBuilder()
+            .setTo(to).setId(newPacketId()).setChannel(channel)
+            .setWantAck(to != BROADCAST) // en privado: que avise si llegó
+            .setPriority(MeshPacket.Priority.RELIABLE)
+            .setDecoded(MeshProtos.Data.newBuilder().setPortnum(PortNum.POSITION_APP).setPayload(pos.toByteString()))
+            .build()
         viewModelScope.launch {
-            try { ble.send(ToRadio.newBuilder().setPacket(p).build()) } catch (e: Exception) { Log.e(TAG, "posición al grupo", e) }
+            try { ble.send(ToRadio.newBuilder().setPacket(p).build()) } catch (e: Exception) { Log.e(TAG, "mandar mi posición", e) }
         }
         return null
     }
+
+    /** Mi ubicación en privado a [num], por el canal en que lo conocemos (el firmware la cifra con PKI si puede). */
+    fun sendMyPositionTo(num: Int): String? = sendMyPosition(num, _nodes.value[num]?.channel ?: 0)
+
+    /** Los canales por los que se puede mandar la ubicación a mano: (índice, nombre, es público). */
+    fun positionChannels(): List<Triple<Int, String, Boolean>> = _channels.value.values
+        .filter { PositionShare.effectiveBits(it) > 0 }
+        .sortedBy { it.index }
+        .map { Triple(it.index, Regions.channelName(it.settings.name, _lora.value), !Group.isPrivate(it.settings)) }
 
     // ---------- Ubicación a los otros grupos ----------
 

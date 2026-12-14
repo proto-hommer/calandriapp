@@ -1149,8 +1149,11 @@ private fun NodeCard(
         Spacer(Modifier.height(12.dp))
         // Acciones: mensaje (lleno), ir (naranja: la ruta) y "Más", que despliega el resto.
         var more by remember { mutableStateOf(false) } // se mantiene al pasar de un nodo a otro
+        var sendPos by remember { mutableStateOf(false) }
+        var posNote by remember(n.num) { mutableStateOf<String?>(null) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (n.num != me) HudButton(onClick = { onMessage(n.num) }, Modifier.weight(1.4f)) { Text("Mensaje", softWrap = false) }
+            else HudButton(onClick = { sendPos = true }, Modifier.weight(1.4f)) { Text("Mandar ubicación", softWrap = false) }
             onGo?.let {
                 androidx.compose.material3.OutlinedButton(
                     onClick = it, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = HudButtonShape,
@@ -1159,6 +1162,30 @@ private fun NodeCard(
                 ) { Text("Ir", softWrap = false) }
             }
             HudOutlinedButton(onClick = { more = !more }, Modifier.weight(1f)) { Text(if (more) "Menos" else "Más", softWrap = false) }
+        }
+        posNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = HudTextDim) }
+        if (sendPos) {
+            val chans = remember { vm.positionChannels() }
+            AlertDialog(
+                onDismissRequest = { sendPos = false },
+                title = { Text("Mandar mi ubicación") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Ahora, a todos los de un canal. Para mandarla en privado, abrí la ficha de ese nodo → Más.",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (chans.isEmpty()) Text("Ningún canal tiene la ubicación prendida.", style = MaterialTheme.typography.bodySmall)
+                        for ((i, name, public) in chans) {
+                            TextButton(onClick = {
+                                sendPos = false
+                                posNote = vm.sendMyPosition(io.github.protohommer.meshpaper.mesh.BROADCAST, i)?.let { "No salió: $it" }
+                                    ?: "Ubicación mandada a $name."
+                            }) { Text(if (public) "$name (público: la ve cualquiera, aproximada)" else name) }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { sendPos = false }) { Text("Cancelar") } },
+            )
         }
         val est = antenna?.let { Range.estimate(it, preset) }
         val tight = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)
@@ -1242,6 +1269,14 @@ private fun NodeCard(
                     }
                 }
                 asked?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = HudTextDim) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tu ubicación ahora, solo a este nodo.", style = MaterialTheme.typography.bodySmall,
+                        color = HudTextDim, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        posNote = vm.sendMyPositionTo(n.num)?.let { "No salió: $it" }
+                            ?: "Ubicación mandada a ${n.shortName.ifEmpty { n.id }}."
+                    }) { Text("Mandarle mi ubicación", color = HudText, fontWeight = FontWeight.Normal, softWrap = false) }
+                }
                 TraceSection(vm, n.num, me)
                 // Administrar a distancia (PKC, firmware 2.5+): solo si ese nodo nos autorizó.
                 var admin by remember(n.num) { mutableStateOf(false) }
