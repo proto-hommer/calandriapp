@@ -234,8 +234,20 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     /** Nodos Calandria que se anunciaron (modelo y firmware), por número. Se guarda entre sesiones. */
     private val _calandria = MutableStateFlow(loadCalandria())
     val calandria: StateFlow<Map<Int, Calandria.Info>> = _calandria
-    /** A quién ya le preguntamos "¿qué sos?" en esta conexión (para no repetir). */
-    private val askedIdentity = mutableSetOf<Int>()
+    /**
+     * A quién ya le preguntamos "¿qué sos?" y cuándo (epoch s). Se guarda: reconectar no vuelve a preguntar
+     * hasta pasadas 24 h. Además, como mucho una pregunta cada 30 s en total, para no cargar la malla.
+     */
+    private val askedIdentity: MutableMap<Int, Long> = prefs.getString("identAsked", "")!!.split(',')
+        .mapNotNull { e -> e.split(':').takeIf { it.size == 2 }?.let { (k, v) -> k.toIntOrNull()?.let { it to (v.toLongOrNull() ?: 0L) } } }
+        .toMap(mutableMapOf())
+    private var lastIdentityAsk = 0L
+
+    private fun saveAskedIdentity() {
+        val cut = System.currentTimeMillis() / 1000 - IDENT_ASK_EVERY_S
+        askedIdentity.entries.removeIf { it.value < cut }
+        prefs.edit().putString("identAsked", askedIdentity.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
+    }
 
     /** Mensajes rápidos del nodo conectado; null = todavía no los leímos. */
     private val _canned = MutableStateFlow<List<String>?>(null)
@@ -544,7 +556,6 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                 if (it == LinkState.Connected) {
                     lastDevice?.let { d -> prefs.edit().putString("lastDevice", d.address).apply() }
                     reconnectJob?.cancel(); reconnectJob = null
-                    askedIdentity.clear()
                     _canned.value = null
                     launch {
                         delay(3_000) // que termine de llegar la config
@@ -2123,7 +2134,16 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         if (BuildConfig.DEMO || link.value != LinkState.Connected) return
         val me = _myNodeNum.value
         val ch = if (num == me) 0 else _nodes.value[num]?.channel ?: return
-        if (ch != 0 || !askedIdentity.add(num)) return
+        if (ch != 0) return
+        // El propio nodo contesta adentro (no sale al aire): a ese, en cada conexión (pudo cambiar de firmware).
+        if (num != me) {
+            val nowS = System.currentTimeMillis() / 1000
+            if (nowS - (askedIdentity[num] ?: 0L) < IDENT_ASK_EVERY_S) return
+            if (System.currentTimeMillis() - lastIdentityAsk < IDENT_ASK_GAP_MS) return // ya va a volver a oírlo
+            lastIdentityAsk = System.currentTimeMillis()
+            askedIdentity[num] = nowS
+            saveAskedIdentity()
+        }
         val packet = MeshPacket.newBuilder()
             .setTo(num)
             .setId(newPacketId())
@@ -2133,7 +2153,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try { ble.send(ToRadio.newBuilder().setPacket(packet).build()) } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                askedIdentity.remove(num)
+                askedIdentity.remove(num); saveAskedIdentity()
             }
         }
     }
@@ -2588,6 +2608,8 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         const val TAG = "MeshVM"
         const val MAX_CHANNELS = 8
         const val AUTO_ATTEMPTS = 2           // 1 envío + 1 reintento automático
+        const val IDENT_ASK_EVERY_S = 24 * 3600L  // a un mismo nodo, una vez por día
+        const val IDENT_ASK_GAP_MS = 30_000L      // entre preguntas a nodos distintos
         const val POS_RADIO_GAP_MS = 10_500L  // el firmware: una posición del celular cada 10 s
         const val ACK_TIMEOUT_MS = 180_000L   // el firmware se rinde antes; esto cubre cortes de BLE
         const val MAX_FIX_ACCURACY_M = 100f
