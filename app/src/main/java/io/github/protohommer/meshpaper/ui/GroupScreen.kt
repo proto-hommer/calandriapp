@@ -232,7 +232,7 @@ fun GroupScreen(vm: MeshViewModel, onBack: () -> Unit) {
                     if (clash == null) {
                         Text(
                             "Lo podés sumar a tus grupos: seguís en los que tenés y además entrás a este. " +
-                                "El nodo se reinicia y la app se reconecta sola.",
+                                "La radio y el rastreo no cambian. El nodo se reinicia y la app se reconecta sola.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         HudButton(onClick = { vm.addGroups(set); onBack() }, Modifier.fillMaxWidth()) {
@@ -248,6 +248,15 @@ fun GroupScreen(vm: MeshViewModel, onBack: () -> Unit) {
                     }
                 } else if (has) {
                     Text("Ya estás en este grupo.", style = MaterialTheme.typography.bodySmall)
+                }
+                // Antes de reemplazar, qué le pasa al nodo: radio, rastreo y grupos que se pierden.
+                val changes = remember(set, channels) { vm.replaceChanges(set) }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (has) "Si reemplazás, en tu nodo cambia:" else "En tu nodo cambia:", fontWeight = FontWeight.Bold)
+                        if (changes.isEmpty()) Text("Solo los canales: la radio y el rastreo quedan como están.", style = MaterialTheme.typography.bodySmall)
+                        for (c in changes) Text("• $c", style = MaterialTheme.typography.bodySmall, color = io.github.protohommer.meshpaper.ui.theme.SigFair)
+                    }
                 }
                 Text(
                     if (has) "O reemplazar: se borran los canales del nodo (todos tus grupos) y quedan los de este QR, con su radio."

@@ -921,6 +921,47 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         return if (diff.isEmpty()) null else diff.joinToString(", ")
     }
 
+    /**
+     * Qué le cambia al nodo aplicar [set] reemplazando todo: la radio (región, modo, frecuencia,
+     * saltos), el rastreo de posición y los grupos que se pierden. Lista vacía: nada que no se vea
+     * en el resumen. Para mostrarlo antes de que el usuario confirme.
+     */
+    fun replaceChanges(set: ChannelSet): List<String> = buildList {
+        val cur = _lora.value
+        if (set.hasLoraConfig() && cur != null) {
+            val new = Group.mergeLora(set.loraConfig, cur)
+            fun slot(l: LoRaConfig, primary: String): Int? = if (l.channelNum != 0) l.channelNum
+                else Regions.slotCount(l.region, l.modemPreset)?.let { Group.slotFor(Regions.channelName(primary, l), it) }
+            fun freq(l: LoRaConfig, primary: String): String {
+                if (l.overrideFrequency > 0f) return "%.3f MHz (fija a mano)".format(l.overrideFrequency)
+                val sl = slot(l, primary) ?: return "?"
+                val f = Regions.frequencyMHz(l.region, l.modemPreset, sl)
+                return if (f != null) "%.3f MHz (slot %d)".format(f, sl) else "slot $sl"
+            }
+            if (new.region != cur.region) add("Región: ${cur.region} → ${new.region}")
+            if (new.modemPreset != cur.modemPreset || new.usePreset != cur.usePreset)
+                add("Modo de la radio: ${Regions.presetName(cur.modemPreset)} → ${if (new.usePreset) Regions.presetName(new.modemPreset) else "a medida"}")
+            val fOld = freq(cur, _channels.value[0]?.settings?.name.orEmpty())
+            val fNew = freq(new, set.settingsList.firstOrNull()?.name.orEmpty())
+            if (fOld != fNew) add("Frecuencia: $fOld → $fNew")
+            if (new.channelNum == 0) add("La frecuencia sale del nombre del grupo: si alguien lo renombra, cambia.")
+            if (new.hopLimit != cur.hopLimit) add("Saltos: ${cur.hopLimit} → ${new.hopLimit}")
+        }
+        val pos = _position.value
+        val want = trackingPosition(pos)
+        if (pos == null || pos != want) {
+            val bits = buildList {
+                if (pos?.fixedPosition == true) add("se le saca la posición fija")
+                if (pos?.positionBroadcastSmartEnabled != true) add("manda su posición al moverse (cada 25 m, no más de una por minuto)")
+                if (pos?.positionBroadcastSecs != 300) add("y si está quieto, cada 5 min")
+            }
+            if (bits.isNotEmpty()) add("Rastreo: ${bits.joinToString(", ")}.")
+        }
+        val keep = set.settingsList.filter { Group.isPrivate(it) }.map { Group.fingerprint(it) }.toSet()
+        val lost = privateGroups().filter { Group.fingerprint(it.settings) !in keep }.map { groupName(it.index) ?: "canal ${it.index}" }
+        if (lost.isNotEmpty()) add("Salís de: ${lost.joinToString(", ")}.")
+    }
+
     /** Los grupos privados de [set] que este nodo todavía no tiene. */
     fun newGroupsIn(set: ChannelSet): List<ChannelSettings> {
         val have = privateGroups().map { Group.fingerprint(it.settings) }.toSet()
