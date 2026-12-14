@@ -1,0 +1,1 @@
+Messages, map and tracking for a closed Meshtastic group, no internet needed

@@ -1,0 +1,23 @@
+<b>Tu grupo en el mapa y mensajes entre todos, donde no hay señal de celular.</b>
+
+CalandriApp es una app para nodos <a href="https://meshtastic.org">Meshtastic</a>, pensada para salir al campo con un grupo: sin cuentas, sin nube y sin internet. Se conecta a tu nodo por Bluetooth y te muestra el mapa, el chat y a tu grupo.
+
+<b>Qué hace</b>
+<ul>
+<li><b>Armar el grupo con un toque:</b> canal privado con su clave, frecuencia fija y canal público de respaldo. Los demás se suman con un QR, el estándar de Meshtastic, así que cada uno puede usar esta app o la oficial.</li>
+<li><b>Mapa claro:</b> los del grupo se ven grandes y con su color; los nodos de desconocidos quedan como repetidores.</li>
+<li><b>Mensajes</b> al grupo, al canal público y directos, con un estado que dice la verdad: saliendo, quién lo repitió o recibido.</li>
+<li><b>IR:</b> te lleva por calles y senderos hasta un compañero o un punto del mapa, a pie, en bici o en auto, sin señal.</li>
+<li><b>Perfil del terreno y cobertura:</b> si el enlace pasa y hasta dónde llega un nodo según los cerros.</li>
+<li><b>Tu ubicación es tuya:</b> exacta, aproximada o apagada para cada grupo, y la app pregunta antes de compartirla.</li>
+<li><b>Administrar a distancia</b> otro nodo del grupo, por radio y cifrado.</li>
+<li><b>Mapas, relieve y rutas sin conexión:</b> se bajan una vez y quedan en el teléfono.</li>
+</ul>
+
+<b>Privacidad</b>
+Sin cuentas, sin nube, sin Google Play Services, sin analíticas. Todo queda en tu teléfono. Solo se conecta a internet para bajar mapas y para buscar versiones nuevas en GitHub (esto último se puede apagar).
+
+<b>Qué necesitás</b>
+Un nodo Meshtastic con Bluetooth (Heltec, LilyGO, RAK, Seeed y muchos más) y un celular con Android 8 o más nuevo.
+
+CalandriApp no es de Meshtastic LLC ni está avalada por ellos. Meshtastic® es una marca registrada de Meshtastic LLC.

@@ -1,0 +1,7 @@
+• Los mensajes muestran su estado real: saliendo, quién lo repitió o recibido.
+• La app pregunta antes de compartir tu ubicación; en los grupos nuevos arranca apagada.
+• No se pierden ubicaciones y se usa menos la radio.
+• Administrar a distancia: confirma que el cambio quedó aplicado y muestra huellas para verificar.
+• Mandar tu ubicación a mano desde el mapa.
+• La app queda siempre en vertical.
+Gracias a reydeargentina por la auditoría.

@@ -1,0 +1,7 @@
+• Messages show their real status: sending, who relayed it, or received.
+• The app asks before sharing your location; it starts off in new groups.
+• Positions are no longer lost, and the radio is used less.
+• Remote admin confirms the change was applied and shows fingerprints to verify.
+• Send your location by hand from the map.
+• The app always stays in portrait.
+Thanks to reydeargentina for the audit.

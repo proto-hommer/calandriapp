@@ -1,0 +1,1 @@
+Mensajes, mapa y rastreo para un grupo cerrado de Meshtastic, sin internet

@@ -1,0 +1,23 @@
+<b>Your group on the map and messages between everyone, where there's no cell signal.</b>
+
+CalandriApp is an app for <a href="https://meshtastic.org">Meshtastic</a> nodes, made for going out in the field with a group: no accounts, no cloud and no internet. It connects to your node over Bluetooth and shows you the map, the chat and your group. The app is in Spanish.
+
+<b>What it does</b>
+<ul>
+<li><b>Set up a group in one tap:</b> a private channel with its own key, a fixed frequency and a public fallback channel. Others join with the standard Meshtastic QR code, so each person can use this app or the official one.</li>
+<li><b>A clear map:</b> group members are big and colored; strangers' nodes show as repeaters.</li>
+<li><b>Messages</b> to the group, the public channel and direct, with an honest status: sending, who relayed it, or received.</li>
+<li><b>Go to:</b> offline routing on streets and trails to a teammate or a point, on foot, by bike or by car.</li>
+<li><b>Terrain profile and coverage:</b> whether a link works and how far a node reaches given the hills.</li>
+<li><b>Your location is yours:</b> exact, approximate or off for each group, and the app asks before sharing it.</li>
+<li><b>Remote admin</b> of another node in the group, over the radio and encrypted.</li>
+<li><b>Offline maps, terrain and routing:</b> downloaded once, kept on the phone.</li>
+</ul>
+
+<b>Privacy</b>
+No accounts, no cloud, no Google Play Services, no analytics. Everything stays on your phone. It only goes online to download maps and to check GitHub for new versions (the latter can be turned off).
+
+<b>What you need</b>
+A Meshtastic node with Bluetooth (Heltec, LilyGO, RAK, Seeed and many more) and a phone with Android 8 or newer.
+
+CalandriApp is not affiliated with or endorsed by Meshtastic LLC. Meshtastic® is a registered trademark of Meshtastic LLC.

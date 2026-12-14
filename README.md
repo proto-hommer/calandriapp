@@ -3,7 +3,7 @@
 **Tu grupo en el mapa y mensajes entre todos, donde no hay señal de celular.**
 Una app Android para nodos Meshtastic, pensada para salir al campo: sin cuentas, sin nube y sin internet.
 
-Versión **2.5.0** | Android 8 o más nuevo | *powered by Meshtastic®*
+Versión **2.5.1** | Android 8 o más nuevo | *powered by Meshtastic®*
 
 [![Descargar APK](https://img.shields.io/github/v/release/proto-hommer/calandriapp?label=descargar%20APK&color=2ea44f)](https://github.com/proto-hommer/calandriapp/releases/latest)
 
