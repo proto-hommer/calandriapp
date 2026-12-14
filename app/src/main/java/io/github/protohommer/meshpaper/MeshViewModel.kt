@@ -1253,6 +1253,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             for (n in list) sendAdmin(me, AdminMessage.newBuilder().setRemoveByNodenum(n).build())
         }
         _nodes.update { it - list.toSet() }
+        for (n in list) { publicKeys.remove(n); keyConflicts.remove(n) }
         if (list.any { it in groupNums }) {
             val gone = list.toSet()
             groupMembers = groupMembers.mapValues { (fp, set) ->
@@ -2228,7 +2229,39 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     private val publicKeys = java.util.concurrent.ConcurrentHashMap<Int, ByteString>()
 
     private fun rememberKey(num: Int, user: MeshProtos.User) {
-        if (user.publicKey.size() == 32) publicKeys[num] = user.publicKey
+        if (user.publicKey.size() != 32) return
+        val known = publicKeys[num]
+        if (known != null && known != user.publicKey) {
+            // No se reemplaza en silencio: puede ser otro nodo haciéndose pasar. Hasta "Olvidar" ese nodo,
+            // queda la primera y no se lo puede autorizar.
+            if (keyConflicts.add(num)) Log.w(TAG, "el nodo ${"%08x".format(num)} anunció otra llave: me quedo con la primera")
+            return
+        }
+        publicKeys[num] = user.publicKey
+    }
+
+    /** Nodos que anunciaron una llave distinta de la que conocíamos. */
+    private val keyConflicts = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    fun keyConflict(num: Int): Boolean = num in keyConflicts
+
+    /** Huella corta de una llave (SHA-256, 6 bytes): para compararla de palabra con el dueño del otro nodo. */
+    fun keyFingerprint(key: ByteString): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).take(6)
+            .joinToString("") { "%02x".format(it) }.chunked(4).joinToString(" ")
+
+    fun keyFingerprintOf(num: Int): String? = publicKeys[num]?.let(::keyFingerprint)
+
+    /** La huella del nodo conectado (la que le dicta el dueño a quien lo autoriza). */
+    fun myFingerprint(): String? = _security.value?.publicKey?.takeIf { it.size() == 32 }?.let(::keyFingerprint)
+
+    /** Saca una llave de administrador aunque no sepamos de qué nodo es. */
+    fun removeAdminKey(key: ByteString) {
+        adminEditProblem()?.let { _apply.value = ApplyState.Failed(it); return }
+        val next = adminKeys().filter { it != key }
+        val sec = _security.value!!.toBuilder().clearAdminKey().addAllAdminKey(next).build()
+        runEdit("Sacando el permiso…", "Esa llave ya no puede administrar este nodo.") { me ->
+            sendAdmin(me, AdminMessage.newBuilder().setSetConfig(Config.newBuilder().setSecurity(sec)).build())
+        }
     }
 
     fun hasPublicKey(num: Int): Boolean = publicKeys.containsKey(num)
@@ -2251,6 +2284,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     fun setAdmin(num: Int, allow: Boolean) {
         adminEditProblem()?.let { _apply.value = ApplyState.Failed(it); return }
         val key = publicKeys[num] ?: run { _apply.value = ApplyState.Failed("todavía no tengo la llave de ese nodo: esperá a que mande su ficha"); return }
+        if (allow && num in keyConflicts) { _apply.value = ApplyState.Failed("ese nodo cambió de llave: no lo autorizo. Si es legítimo, olvidalo y esperá su ficha"); return }
         val now = adminKeys()
         val next = if (allow) now.filter { it != key } + listOf(key) else now.filter { it != key }
         if (next.size > MAX_ADMINS) { _apply.value = ApplyState.Failed("el nodo acepta hasta $MAX_ADMINS administradores: sacá uno primero"); return }
@@ -2385,9 +2419,46 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                     _remote.update { it?.copy(working = text) }
                     remoteTell(num, msg)
                 }
+                // Que llegó no quiere decir que quedó: se vuelve a leer lo que se cambió y se compara.
+                val rebooting = newDevice != null || newLora != null
+                _remote.update { it?.copy(working = if (rebooting) "Esperando que reinicie para confirmar…" else "Confirmando…") }
+                delay(if (rebooting) 25_000 else 4_000)
+                val wrong = mutableListOf<String>()
+                suspend fun <T> check(what: String, ask: suspend () -> T): T? {
+                    for (i in 1..2) {
+                        try { return ask() } catch (ex: RemoteFailure) { if (i == 2) wrong += "no pude leer $what" else delay(10_000) }
+                    }
+                    return null
+                }
+                newOwner?.let { want ->
+                    check("el nombre") { remoteAsk(num, AdminMessage.newBuilder().setGetOwnerRequest(true).build(), "su nombre").getOwnerResponse }
+                        ?.let { got -> if (got.longName != want.longName || got.shortName != want.shortName) wrong += "el nombre" }
+                }
+                newDevice?.let { want ->
+                    check("el rol") { remoteAsk(num, configRequest(AdminMessage.ConfigType.DEVICE_CONFIG), "el rol").getConfigResponse.device }
+                        ?.let { got -> if (got.role != want.role || got.rebroadcastMode != want.rebroadcastMode) wrong += "el rol o la repetición" }
+                }
+                newLora?.let { want ->
+                    check("la radio") { remoteAsk(num, configRequest(AdminMessage.ConfigType.LORA_CONFIG), "la radio").getConfigResponse.lora }
+                        ?.let { got -> if (got.hopLimit != want.hopLimit || got.txPower != want.txPower) wrong += "saltos o potencia" }
+                }
+                if (newPos != null || fix != null) {
+                    check("la posición") { remoteAsk(num, configRequest(AdminMessage.ConfigType.POSITION_CONFIG), "la posición").getConfigResponse.position }
+                        ?.let { got ->
+                            if (newPos != null && got.positionBroadcastSecs != newPos.positionBroadcastSecs) wrong += "el intervalo de posición"
+                            if (fix != null && got.fixedPosition != fix) wrong += "la posición fija"
+                        }
+                }
+                if (wrong.isNotEmpty()) {
+                    _remote.update {
+                        it?.copy(working = null, error = "No se pudo confirmar: ${wrong.joinToString(", ")}. " +
+                            "Cerrá y abrí Administrar para ver cómo quedó.")
+                    }
+                    return@launch
+                }
                 _remote.update {
                     it?.copy(
-                        working = null, done = "Listo: el nodo guardó los cambios (puede reiniciarse).",
+                        working = null, done = "Quedó aplicado: el nodo lo confirmó.",
                         owner = newOwner ?: it.owner, device = newDevice ?: it.device,
                         lora = newLora ?: it.lora,
                         position = (newPos ?: it.position)?.let { p -> if (fix != null) p.toBuilder().setFixedPosition(fix).build() else p },
@@ -2468,6 +2539,8 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     private fun onRemoteAdmin(p: MeshPacket, a: AdminMessage): Boolean {
         val r = _remote.value ?: return false
         if (p.from != r.target) return false
+        // Solo respuestas cifradas con la clave de ese nodo (PKI): así sabemos que vienen de él.
+        if (!p.pkiEncrypted) { Log.w(TAG, "respuesta de admin sin PKI de ${"%08x".format(p.from)}: la ignoro"); return true }
         if (a.sessionPasskey.size() > 0) { remotePasskey = a.sessionPasskey; remotePasskeyAt = System.currentTimeMillis() }
         remoteWaiting[p.decoded.requestId]?.complete(a)
         return true

@@ -38,6 +38,12 @@ import io.github.protohommer.meshpaper.ui.theme.SigGood
 import io.github.protohommer.meshpaper.ui.theme.SigWeak
 
 private const val MAX_LONG = 39
+private val INFRA_ROLES = setOf(
+    org.meshtastic.proto.ConfigProtos.Config.DeviceConfig.Role.ROUTER,
+    org.meshtastic.proto.ConfigProtos.Config.DeviceConfig.Role.ROUTER_LATE,
+    org.meshtastic.proto.ConfigProtos.Config.DeviceConfig.Role.REPEATER,
+    org.meshtastic.proto.ConfigProtos.Config.DeviceConfig.Role.CLIENT_BASE,
+)
 private const val MAX_SHORT = 4
 
 /**
@@ -58,17 +64,20 @@ fun AdminsPanel(vm: MeshViewModel) {
                 "el techo o en un cerro, o el nodo de un familiar. Hasta $MAX_ADMINS."
         )
         problem?.let { Warn(it, SigWeak) }
+        vm.myFingerprint()?.let { Note("Huella de este nodo: $it (la que le decís a quien te quiera autorizar a vos).") }
         if (keys.isEmpty()) Note("Por ahora nadie: solo se configura conectándose a él.")
         for (k in keys) {
             val num = vm.nodeForKey(k)
             val n = num?.let { nodes[it] }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    n?.let { it.shortName.ifEmpty { it.id } + it.longName.takeIf { l -> l.isNotEmpty() }?.let { l -> " · $l" }.orEmpty() }
-                        ?: "Un nodo que este teléfono no conoce",
-                    Modifier.weight(1f),
-                )
-                if (num != null && problem == null) TextButton(onClick = { vm.setAdmin(num, false) }) { Text("Quitar") }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        n?.let { it.shortName.ifEmpty { it.id } + it.longName.takeIf { l -> l.isNotEmpty() }?.let { l -> " · $l" }.orEmpty() }
+                            ?: "Un nodo que este teléfono no conoce",
+                    )
+                    Text("huella ${vm.keyFingerprint(k)}", style = MaterialTheme.typography.labelSmall)
+                }
+                if (problem == null) TextButton(onClick = { vm.removeAdminKey(k) }) { Text("Quitar") }
             }
         }
         if (problem == null && keys.size < MAX_ADMINS) {
@@ -85,6 +94,11 @@ fun AdminsPanel(vm: MeshViewModel) {
                     { num -> num?.let { nodes[it]?.let { n -> n.shortName.ifEmpty { n.id } + if (n.longName.isNotEmpty()) " · ${n.longName}" else "" } } ?: "Elegí un nodo del grupo" },
                 ) { pick = it }
                 pick?.let { num ->
+                    if (vm.keyConflict(num)) Warn("Ese nodo anunció otra llave hace poco: no se puede autorizar. Si cambió de verdad, olvidalo y esperá su ficha.", SigWeak)
+                    vm.keyFingerprintOf(num)?.let {
+                        Note("Huella: $it. Antes de autorizar, pedile al dueño que te diga la huella que ve en su app " +
+                            "(Ajustes → Nodo → Administradores) y fijate que sea la misma: así sabés que es su nodo.")
+                    }
                     HudButton(onClick = { vm.setAdmin(num, true); pick = null }, Modifier.fillMaxWidth()) {
                         Text("Autorizar a ${nodes[num]?.shortName?.ifEmpty { null } ?: "ese nodo"}")
                     }
@@ -148,6 +162,11 @@ fun RemoteAdminDialog(vm: MeshViewModel, num: Int, onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (loaded && owner != null && device != null && lora != null && pos != null) {
+                    // Un repetidor o una base sostiene la red de otros: un mal cambio corta rutas que no ves.
+                    if (device.role in INFRA_ROLES) Warn(
+                        "Es un repetidor o una base: otros dependen de él. Cambiar el rol, qué repite, los saltos o la " +
+                            "potencia afecta a toda la zona, y si queda mal hay que ir hasta donde está.", SigWeak,
+                    )
                     OutlinedTextField(
                         value = longName, onValueChange = { if (it.toByteArray().size <= MAX_LONG) longName = it },
                         label = { Text("Nombre largo") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
