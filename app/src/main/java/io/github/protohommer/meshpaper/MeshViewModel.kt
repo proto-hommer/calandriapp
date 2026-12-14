@@ -38,6 +38,7 @@ import io.github.protohommer.meshpaper.mesh.routingErrorText
 import io.github.protohommer.meshpaper.mesh.Calandria
 import io.github.protohommer.meshpaper.mesh.PositionShare
 import kotlin.math.roundToInt
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -680,7 +681,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                 if (android.os.Build.VERSION.SDK_INT >= 34 && loc.hasAltitude()) withContext(Dispatchers.IO) {
                     runCatching { android.location.altitude.AltitudeConverter().addMslAltitudeToLocation(getApplication(), loc) }
                 }
-                ble.send(ToRadio.newBuilder().setPacket(PhoneLocation.toPacket(loc, me, newPacketId())).build())
+                if (!sendPosition(PhoneLocation.toPacket(loc, me, newPacketId()))) _lastPosSent.value = 0L
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.e(TAG, "no pude mandar la posición", e)
@@ -1755,6 +1756,34 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun sendPositionTo(channel: Int): String? = sendMyPosition(BROADCAST, channel)
 
+    // ---------- Una sola fila para las posiciones ----------
+    // El firmware acepta UNA posición del celular cada 10 s (PhoneAPI, por puerto) y descarta en silencio
+    // las que llegan antes. Todas (la del celular al nodo, las de los otros grupos y las que mandás a mano)
+    // pasan por acá, separadas, y la que el nodo rechaza (QueueStatus con error) no cuenta como mandada.
+    private val posMutex = kotlinx.coroutines.sync.Mutex()
+    private var lastPosToRadio = 0L
+    private val posRejected = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    /** true si el nodo la aceptó (o no dijo nada en 1,5 s). */
+    private suspend fun sendPosition(p: MeshPacket): Boolean = posMutex.withLock {
+        val wait = lastPosToRadio + POS_RADIO_GAP_MS - System.currentTimeMillis()
+        if (wait > 0) delay(wait)
+        ble.send(ToRadio.newBuilder().setPacket(p).build())
+        lastPosToRadio = System.currentTimeMillis()
+        delay(1_500) // si la rechaza, el QueueStatus llega enseguida
+        !posRejected.remove(p.id)
+    }
+
+    /** El nodo avisa con QueueStatus cuando no acepta un paquete (cola llena o tope por puerto). */
+    private fun onQueueStatus(q: MeshProtos.QueueStatus) {
+        if (q.res == 0 || q.meshPacketId == 0) return
+        Log.w(TAG, "el nodo no aceptó el paquete ${q.meshPacketId} (res ${q.res}, libre ${q.free}/${q.maxlen})")
+        posRejected.add(q.meshPacketId)
+        _messages.value.firstOrNull { it.mine && it.id == q.meshPacketId && it.status == MsgStatus.SENDING }?.let {
+            fail(it.id, "el nodo no lo aceptó: está lleno o mandaste muy seguido, probá en un rato", autoRetry = false)
+        }
+    }
+
     /**
      * Mi ubicación ahora, a mano (como "mandar ubicación" en el nodo): a todo un canal ([to] = BROADCAST)
      * o en privado a un nodo. Sale la del celular si es fresca; si el nodo tiene posición fija o GPS
@@ -1780,7 +1809,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             .setDecoded(MeshProtos.Data.newBuilder().setPortnum(PortNum.POSITION_APP).setPayload(pos.toByteString()))
             .build()
         viewModelScope.launch {
-            try { ble.send(ToRadio.newBuilder().setPacket(p).build()) } catch (e: Exception) { Log.e(TAG, "mandar mi posición", e) }
+            try { sendPosition(p) } catch (e: Exception) { Log.e(TAG, "mandar mi posición", e) }
         }
         return null
     }
@@ -1842,9 +1871,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                 .setPriority(MeshPacket.Priority.BACKGROUND)
                 .setDecoded(MeshProtos.Data.newBuilder().setPortnum(PortNum.POSITION_APP).setPayload(pos.toByteString()))
                 .build()
-            ble.send(ToRadio.newBuilder().setPacket(p).build())
-            groupPosSent[ch] = Triple(now, lat, lon)
-            delay(3_000) // no todas juntas
+            if (sendPosition(p)) groupPosSent[ch] = Triple(now, lat, lon)
         }
     }
 
@@ -1976,6 +2003,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                 else -> Unit
             }
             FromRadio.PayloadVariantCase.PACKET -> onPacket(msg.packet)
+            FromRadio.PayloadVariantCase.QUEUESTATUS -> onQueueStatus(msg.queueStatus)
             FromRadio.PayloadVariantCase.METADATA -> _metadata.value = msg.metadata
             else -> Unit
         }
@@ -2560,6 +2588,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         const val TAG = "MeshVM"
         const val MAX_CHANNELS = 8
         const val AUTO_ATTEMPTS = 2           // 1 envío + 1 reintento automático
+        const val POS_RADIO_GAP_MS = 10_500L  // el firmware: una posición del celular cada 10 s
         const val ACK_TIMEOUT_MS = 180_000L   // el firmware se rinde antes; esto cubre cortes de BLE
         const val MAX_FIX_ACCURACY_M = 100f
         const val POS_MIN_INTERVAL_MS = 30_000L
