@@ -61,6 +61,8 @@ distancia y en qué dirección está, su rastro y el modelo de placa. Desde ahí
 - le escribís, o vas hacia él (**IR**);
 - ves el **perfil del terreno** y cargás los datos de su antena;
 - lo marcás como **favorito** (☆ Fav) en tu nodo, o lo **ocultás un minuto** si te tapa el mapa;
+- en tu propia ficha, **Mandar ubicación** la manda en ese momento a un grupo; en la de otro nodo,
+  **Más → Mandarle mi ubicación** se la manda solo a él;
 - en **Más → Trazar ruta** ves por qué repetidores pasa la ida y la vuelta y con qué señal se oyó cada
   salto: verde (bueno), amarillo (justo) o rojo (flojo). El camino se dibuja en el mapa: la ida en azul
   y la vuelta punteada en rosa.
@@ -96,6 +98,15 @@ app le pide sus datos (tarda unos segundos por paso, más si está a varios salt
 
 **Lo que no se cambia a distancia:** región, modo de la radio, slot y canales. Si eso queda mal, el nodo
 deja de oír al resto y hay que ir hasta donde está: por eso la app no lo ofrece.
+
+Después de guardar, la app **le vuelve a preguntar al nodo** lo que cambiaste y lo compara: recién ahí
+dice "Quedó aplicado: el nodo lo confirmó". Si no coincide, lo avisa.
+
+**Huellas.** Cada nodo tiene una huella corta (por ejemplo `3f1a 9c07 b2e4`) que se ve en Ajustes →
+Nodo → Administradores, la tuya y la de cada administrador. Antes de autorizar a alguien, comparala con
+la que ve esa persona en su app: así sabés que es quien dice ser. Si un nodo del grupo aparece con otra
+llave distinta de la que ya conocías, la app avisa y no deja autorizarlo. Al administrar un nodo que es
+repetidor o base, avisa arriba que otros dependen de él.
 
 Si algo falla, la app lo dice en criollo: "ese nodo no te autorizó", "no llega hasta ese nodo (probá
 Trazar ruta)", "le falta tu llave"… Si el nodo se reinició en el medio, no pasa nada: cada vez que
@@ -157,7 +168,15 @@ Son estimaciones: una antena adentro de un edificio, o al lado de una PC que met
   <img src="img/chat.png" alt="Chat del grupo con respuestas y saltos" width="32%"/>
 </p>
 
-Al grupo, al canal público y directos, con confirmación de entrega y reintento. Cada mensaje dice
+Al grupo, al canal público y directos. Debajo de cada mensaje tuyo ves en qué anda:
+
+- **en el nodo, saliendo…**: tu nodo lo tiene y lo está mandando;
+- **✓ lo repitió X**: otro nodo lo oyó y lo repitió (en uno directo, todavía en camino);
+- **✓✓ recibido**: en un mensaje directo, el otro nodo confirmó que le llegó;
+- **nadie lo repitió ni lo confirmó**: no salió de tu zona; en los directos la app reintenta sola.
+
+En el grupo no hay "recibido": la radio no avisa quién lo leyó, solo que alguien lo repitió. Tocá el
+estado para ver la explicación. Cada mensaje dice
 cuántos **saltos** dio ("directo", "2 saltos"…). Mantené apretado un mensaje para **responderlo**.
 Llegan notificaciones con la app cerrada o la pantalla apagada: la conexión sigue en segundo plano y se
 reconecta sola.
@@ -185,6 +204,11 @@ chat y sus miembros. En **Ajustes → Nodo → Posición → Ubicación por grup
 **exacta**, **aproximada** (≈ 90 m a ≈ 6 km) o **apagada**. El nodo manda su posición solo por un canal;
 a los demás grupos se la manda la app mientras está conectada, y el nodo la redondea según lo que
 elegiste.
+
+**Tu ubicación es tuya.** La primera vez que te conectás, la app pregunta si querés compartirla con el
+grupo, y no manda nada hasta que digas que sí. En los grupos que sumás después, mandarla sola arranca
+apagado: lo prendés en la pestaña **Grupo** con el interruptor de cada uno. Los datos de la app no se
+copian a las copias de seguridad de Android.
 
 ## Mapas sin conexión
 
