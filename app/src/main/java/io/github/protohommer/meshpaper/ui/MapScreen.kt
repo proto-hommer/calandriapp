@@ -159,6 +159,16 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     var pinned by remember { mutableStateOf<Int?>(null) }
     var stack by remember { mutableStateOf<List<Int>>(emptyList()) } // nodos encimados con el elegido
     var selectedWpt by remember { mutableStateOf<Int?>(null) }
+    // Beta Whiplash: focos de incendio (NASA FIRMS)
+    val focos by io.github.protohommer.meshpaper.whiplash.Focos.lista.collectAsState()
+    var focoSel by remember { mutableStateOf<io.github.protohommer.meshpaper.whiplash.Foco?>(null) }
+    val verFocos = io.github.protohommer.meshpaper.BuildConfig.BETA && io.github.protohommer.meshpaper.whiplash.Focos.mostrar(context)
+    LaunchedEffect(fix != null, verFocos) {
+        if (!verFocos) return@LaunchedEffect
+        val F = io.github.protohommer.meshpaper.whiplash.Focos
+        val f = F.posicion(context, fix) ?: return@LaunchedEffect
+        if (System.currentTimeMillis() - F.ultima(context) > 3 * 3600_000L) F.actualizar(context, f.first, f.second)
+    }
     var newWptAt by remember { mutableStateOf<GeoPoint?>(null) }
     // Coordenadas tocadas en un mensaje: un pin hasta que se cierra la tarjeta.
     var pointAt by remember { mutableStateOf<GeoPoint?>(null) }
@@ -709,6 +719,15 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         setOnMarkerClickListener { _, _ -> true }
                     })
                 }
+                if (verFocos) for (f in focos) {
+                    mv.overlays.add(Marker(mv).apply {
+                        position = GeoPoint(f.lat, f.lon)
+                        icon = waypointIcon(mv.context, if (f.conf == "baja") "🟠" else "🔥")
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        infoWindow = null
+                        setOnMarkerClickListener { _, _ -> focoSel = f; true }
+                    })
+                }
                 for (w in activeWpts) {
                     mv.overlays.add(Marker(mv).apply {
                         position = GeoPoint(w.lat, w.lon)
@@ -881,6 +900,10 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     }
 
     newWptAt?.let { at -> NewWaypointDialog(vm, at, onDone = { newWptAt = null }) }
+    focoSel?.let { f ->
+        val aqui = io.github.protohommer.meshpaper.whiplash.Focos.posicion(context, fix)
+        io.github.protohommer.meshpaper.whiplash.FocoDialog(vm, f, aqui?.first, aqui?.second, onClose = { focoSel = null })
+    }
     antennaFor?.let { num ->
         val n = nodes[num]
         // Para el nodo conectado sabemos la potencia real; 0 = la máxima, que en estas radios son 22 dBm.
@@ -1593,7 +1616,13 @@ private fun AntennaDialog(
     )
 }
 
-private val ICONS = listOf(0x1F4CD, 0x26FA, 0x1F697, 0x1F6B0, 0x26A0, 0x1F3C1, 0x1F6A9, 0x2B50)
+// Beta Whiplash: marcas de emergencia con nombre automático (se puede cambiar).
+private val ICON_NAMES = linkedMapOf(
+    0x1F4CD to "", 0x1F525 to "Foco de incendio", 0x1F691 to "Herido", 0x26A0 to "Peligro",
+    0x1F6A7 to "Camino cortado", 0x1F3C1 to "Punto de encuentro", 0x1F4A7 to "Agua", 0x1F681 to "Zona de aterrizaje",
+    0x26FA to "Refugio", 0x1F697 to "Vehículo", 0x1F6A9 to "", 0x2B50 to "",
+)
+private val ICONS = ICON_NAMES.keys.toList()
 private val EXPIRES = listOf("Nunca" to 0L, "1 h" to 3600L, "1 día" to 86_400L, "1 sem" to 604_800L)
 
 @Composable
@@ -1620,12 +1649,14 @@ private fun NewWaypointDialog(vm: MeshViewModel, at: GeoPoint, onDone: () -> Uni
                     onValueChange = { desc = Wpt.fitBytes(it, Wpt.MAX_DESCRIPTION) },
                 )
                 HudLabel("Ícono")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    for (cp in ICONS.take(4)) IconChip(cp, icon == cp) { icon = cp }
+                for (fila in ICONS.chunked(4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (cp in fila) IconChip(cp, icon == cp) {
+                        // Nombre automático si estaba vacío o era el de otra marca.
+                        if (name.isEmpty() || name in ICON_NAMES.values) name = ICON_NAMES[cp].orEmpty()
+                        icon = cp
+                    }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    for (cp in ICONS.drop(4)) IconChip(cp, icon == cp) { icon = cp }
-                }
+                ICON_NAMES[icon]?.takeIf { it.isNotEmpty() }?.let { HudLabel(it) }
                 HudLabel("Vence")
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
