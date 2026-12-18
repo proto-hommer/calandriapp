@@ -126,6 +126,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     // Beta Whiplash: TAK (ATAK) por la malla, puerto 78 (meshtastic/TAKPacket-SDK, GPLv3).
     implementation("org.meshtastic:takpacket-sdk:0.11.4")
+    testImplementation("org.json:json:20240303") // org.json real en las pruebas (el de Android es un stub)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

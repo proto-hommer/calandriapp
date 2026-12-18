@@ -190,6 +190,12 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     val takContactos by io.github.protohommer.meshpaper.whiplash.Tak.contactos.collectAsState()
     val takMarcas by io.github.protohommer.meshpaper.whiplash.Tak.marcas.collectAsState()
     var takSel by remember { mutableStateOf<String?>(null) }
+    // Beta Whiplash: capa «Comunidad» (nodos de los mapas públicos, meshmap.net).
+    remember { io.github.protohommer.meshpaper.whiplash.Comunidad.cargar(context) }
+    val comNodos by io.github.protohommer.meshpaper.whiplash.Comunidad.nodos.collectAsState()
+    var verCom by remember { mutableStateOf(io.github.protohommer.meshpaper.BuildConfig.BETA && io.github.protohommer.meshpaper.whiplash.Comunidad.mostrar(context)) }
+    var comSel by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(verCom) { if (verCom) io.github.protohommer.meshpaper.whiplash.Comunidad.alDia(context) }
     var dark by remember { mutableStateOf(MapTiles.darkMap(context)) }
     val antennas by vm.antennas.collectAsState()
     // Las cargadas acá y las que compartió su dueño por el grupo (las de acá ganan).
@@ -624,7 +630,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                             rumboDest = io.github.protohommer.meshpaper.whiplash.Rumbo.Destino("punto", p.latitude, p.longitude)
                             return true
                         }
-                        selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList(); pointAt = null; formaSel = null; takSel = null
+                        selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList(); pointAt = null; formaSel = null; takSel = null; comSel = null
                         return false
                     }
                     override fun longPressHelper(p: GeoPoint?): Boolean {
@@ -787,6 +793,21 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                         infoWindow = null
                         setOnMarkerClickListener { _, _ -> takSel = m.uid; selectedNode = null; selectedWpt = null; formaSel = null; true }
+                    })
+                }
+                if (verCom) for (n in comNodos.values) {
+                    val fr = io.github.protohommer.meshpaper.whiplash.Comunidad.frescura(n, ahoraS)
+                    mv.overlays.add(NodeMarker(mv, onLong = {}).apply {
+                        position = GeoPoint(n.lat, n.lon)
+                        val ni = chipIcon(
+                            mv.context, n.corto.ifEmpty { n.id.takeLast(4) }.uppercase(), Glyph.FIXED,
+                            suffix = if (fr == 2) agoText(ahoraS, n.visto).removePrefix("hace ") else null,
+                            tint = when (fr) { 0 -> 0xFF2E7D32.toInt(); 1 -> 0xFFF9A825.toInt(); else -> 0xFF757575.toInt() },
+                        )
+                        icon = ni.first
+                        setAnchor(ni.second, 0.5f)
+                        infoWindow = null
+                        setOnMarkerClickListener { _, _ -> comSel = n.id; takSel = null; selectedNode = null; selectedWpt = null; formaSel = null; true }
                     })
                 }
                 for (c in takContactos.values) {
@@ -1011,6 +1032,30 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         rosa = true; mapPrefs.edit().putBoolean("rosa", true).apply(); selectedWpt = null
                     } else null,
                 )
+            comSel != null && comNodos[comSel] != null -> {
+                val n = comNodos.getValue(comSel!!)
+                HudPanel(bottom.width(300.dp), title = "Nodo de la comunidad", onClose = { comSel = null }) {
+                    Text("${n.corto}  ${n.largo}".trim(), style = MaterialTheme.typography.titleMedium)
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        HudStat("Oído", agoText(now, n.visto))
+                        if (n.rol.isNotEmpty()) HudStat("Rol", n.rol)
+                        if (n.placa.isNotEmpty()) HudStat("Placa", n.placa)
+                        fix?.let { f ->
+                            val (d, b) = PhoneLocation.distanceAndBearing(f.latitude, f.longitude, n.lat, n.lon)
+                            HudStat("Dist", "${PhoneLocation.formatDistance(d)} ${PhoneLocation.cardinal(b)}")
+                        }
+                    }
+                    HudLabel("${n.id} · de ${n.fuente}")
+                    androidx.compose.foundation.layout.Row {
+                        TextButton(onClick = {
+                            rumboDest = io.github.protohommer.meshpaper.whiplash.Rumbo.Destino(n.corto.ifEmpty { n.id }, n.lat, n.lon)
+                            rosa = true; mapPrefs.edit().putBoolean("rosa", true).apply(); comSel = null
+                        }) { Text("Rumbo") }
+                        TextButton(onClick = { comSel = null; startNav(Nav.Target(null, null, n.corto.ifEmpty { n.id }, n.lat, n.lon)) }) { Text("Ir", color = RouteColor) }
+                    }
+                }
+            }
             takSel != null && (takMarcas[takSel] != null || takContactos[takSel] != null) -> {
                 val m = takMarcas[takSel]; val c = takContactos[takSel]
                 val la = m?.lat ?: c!!.lat; val lo = m?.lon ?: c!!.lon
@@ -1119,7 +1164,10 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
         )
     }
     if (showLayers) {
-        LayersDialog(map, dark, onDark = { dark = it; MapTiles.setDarkMap(context, it) }, onClose = { showLayers = false })
+        LayersDialog(
+            map, dark, onDark = { dark = it; MapTiles.setDarkMap(context, it) }, onClose = { showLayers = false },
+            verCom = verCom, onCom = { verCom = it; io.github.protohommer.meshpaper.whiplash.Comunidad.setMostrar(context, it) },
+        )
     }
 }
 
@@ -1881,7 +1929,10 @@ private fun IconChip(cp: Int, selected: Boolean, onClick: () -> Unit) {
 // ---------- Capas / mapas offline ----------
 
 @Composable
-private fun LayersDialog(map: MapView, dark: Boolean, onDark: (Boolean) -> Unit, onClose: () -> Unit) {
+private fun LayersDialog(
+    map: MapView, dark: Boolean, onDark: (Boolean) -> Unit, onClose: () -> Unit,
+    verCom: Boolean = false, onCom: (Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var files by remember { mutableStateOf(MapTiles.archives(context)) }
@@ -1946,6 +1997,15 @@ private fun LayersDialog(map: MapView, dark: Boolean, onDark: (Boolean) -> Unit,
                 HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
                 if (io.github.protohommer.meshpaper.BuildConfig.BETA) {
+                    val C = io.github.protohommer.meshpaper.whiplash.Comunidad
+                    val est by C.estado.collectAsState()
+                    SwitchRow(
+                        "Nodos de la comunidad",
+                        est ?: "Los de Argentina en meshmap.net · verde = oído en la hora, amarillo = en el día, gris = apagado",
+                        verCom, onCom,
+                    )
+                    if (verCom) TextButton(onClick = { scope.launch { C.actualizar(context) } }) { Text("Actualizar ahora") }
+                    HorizontalDivider(Modifier.padding(vertical = 10.dp))
                     HudLabel("Mapa", color = HudCyan)
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
