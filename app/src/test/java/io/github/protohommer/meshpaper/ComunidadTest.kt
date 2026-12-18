@@ -22,6 +22,23 @@ class ComunidadTest {
     }
 }
 
+class MapaMeshTest {
+    @Test fun leeMapaMeshYUneConMeshmap() {
+        val json = """{"messages":[],"status":{},"nodes":[
+          {"node_id":"!735d0a95","short_name":"T4BV","long_name":"T4Lan Base Varela","role":"ROUTER","lat":-34.7865088,"lon":-58.2746112,"last_seen":1797607704.87,"hops":3,"snr":10.0},
+          {"node_id":"!da75c02c","short_name":"PUTA","lat":null,"lon":null,"last_seen":1797603441.4}
+        ]}"""
+        val mm = Comunidad.parsearMapaMesh(json)
+        assertEquals(1, mm.size)
+        assertEquals("3 saltos · SNR 10 dB", mm[0].extra)
+        val otro = mm[0].copy(fuente = "meshmap.net", extra = "", visto = 1797600000L, placa = "HELTEC_V3")
+        val u = Comunidad.unir(mm + otro)
+        assertEquals(1, u.size)
+        assertEquals("mapa-mesh + meshmap.net", u[0].fuente)
+        assertEquals(1797607704L, u[0].visto); assertEquals("HELTEC_V3", u[0].placa)
+    }
+}
+
 class MapasAtakTest {
     @Test fun leeXmlDeAtakMaps() {
         val xml = """<?xml version="1.0" encoding="UTF-8"?><customMapSource><name>Bing Hybrid</name><minZoom>0</minZoom>

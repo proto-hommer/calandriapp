@@ -14,26 +14,32 @@ import java.net.URL
 
 /**
  * Beta Whiplash: capa «Comunidad» con los nodos de Meshtastic de Argentina que publican su
- * posición en los mapas públicos (por ahora meshmap.net, que junta lo que sube por MQTT y guarda
- * 24 h). Se baja con internet, se guarda en el teléfono y se ve sin señal.
+ * posición en los mapas públicos. Fuentes:
+ *  - meshmap.net: lo que sube por MQTT, guarda 24 h.
+ *  - mapa-mesh (Mar, MeshArg): LoRa puro, desde su receptor en AMBA. Con permiso de Mar
+ *    (18-dic-2026), consultado como mucho cada 6 h.
+ * Se baja con internet, se guarda en el teléfono y se ve sin señal.
  *
- * Lo que dejó de oírse queda guardado con la última vez que se oyó: así se ve como «apagado»
- * (gris) aunque meshmap.net ya lo haya sacado. Ojo: «apagado» es «no se oye hace X»; ningún mapa
- * sabe si el nodo está apagado de verdad.
+ * Retención: [OLVIDAR_S] = 72 h, la misma política de mapa-mesh (alguien puede mandar mal su GPS:
+ * no se guarda más de lo necesario). En ese lapso, lo que dejó de oírse se ve gris («apagado»).
+ * Ojo: «apagado» es «no se oye hace X»; ningún mapa sabe si el nodo está apagado de verdad.
  */
 object Comunidad {
     private const val TAG = "Comunidad"
     private const val URL_MESHMAP = "https://meshmap.net/nodes.json"
+    private const val URL_MAPAMESH = "https://mapa-mesh.hopto.org/api/nodes"
     /** Argentina, con un margen. */
     private const val LAT_MIN = -56.0; private const val LAT_MAX = -21.0
     private const val LON_MIN = -74.5; private const val LON_MAX = -53.0
-    /** Más viejo que esto se borra. */
-    private const val OLVIDAR_S = 30L * 86_400
+    /** Más viejo que esto se borra (política de retención de mapa-mesh: 72 h). */
+    const val OLVIDAR_S = 72L * 3600
     const val CADA_S = 6L * 3600
 
     data class Nodo(
         val id: String, val corto: String, val largo: String, val placa: String, val rol: String,
         val lat: Double, val lon: Double, val visto: Long, val fuente: String,
+        /** Lo que suma cada fuente (p. ej. «3 saltos · SNR 10 dB» de mapa-mesh). */
+        val extra: String = "",
     )
 
     private val _nodos = MutableStateFlow<Map<String, Nodo>>(emptyMap())
@@ -53,7 +59,9 @@ object Comunidad {
         cargado = true
         runCatching {
             val a = JSONArray(archivo(ctx).readText())
-            _nodos.value = (0 until a.length()).map { deJson(a.getJSONObject(it)) }.associateBy { it.id }
+            val ahora = System.currentTimeMillis() / 1000
+            _nodos.value = (0 until a.length()).map { deJson(a.getJSONObject(it)) }
+                .filter { ahora - it.visto < OLVIDAR_S }.associateBy { it.id }
         }
     }
 
@@ -61,11 +69,15 @@ object Comunidad {
     suspend fun actualizar(ctx: Context): String? = withContext(Dispatchers.IO) {
         cargar(ctx)
         estado.value = "Bajando…"
-        val nuevos = runCatching { bajarMeshmap() }.getOrElse {
-            Log.w(TAG, "meshmap.net: ${it.message}")
+        val deMeshmap = runCatching { parsearMeshmap(bajar(URL_MESHMAP)) }
+            .onFailure { Log.w(TAG, "meshmap.net: ${it.message}") }.getOrNull()
+        val deMapaMesh = runCatching { parsearMapaMesh(bajar(URL_MAPAMESH)) }
+            .onFailure { Log.w(TAG, "mapa-mesh: ${it.message}") }.getOrNull()
+        if (deMeshmap == null && deMapaMesh == null) {
             estado.value = "Sin conexión: quedan los guardados"
-            return@withContext it.message ?: "error"
+            return@withContext "sin conexión"
         }
+        val nuevos = unir(deMeshmap.orEmpty() + deMapaMesh.orEmpty())
         val ahora = System.currentTimeMillis() / 1000
         val mezcla = (_nodos.value + nuevos.associateBy { it.id }.mapValues { (id, n) ->
             // Si el guardado se oyó más tarde (no debería), queda el más nuevo.
@@ -75,7 +87,7 @@ object Comunidad {
         val a = JSONArray(); mezcla.values.forEach { a.put(aJson(it)) }
         archivo(ctx).writeText(a.toString())
         prefs(ctx).edit().putLong("ultima", ahora).apply()
-        estado.value = "${mezcla.size} nodos · ${nuevos.size} oídos en 24 h"
+        estado.value = "${mezcla.size} nodos · meshmap.net ${deMeshmap?.size ?: "sin datos"} · mapa-mesh ${deMapaMesh?.size ?: "sin datos"}"
         TakServer.comunidad(mezcla.values)
         null
     }
@@ -87,13 +99,45 @@ object Comunidad {
         if (System.currentTimeMillis() / 1000 - ultima(ctx) > CADA_S) actualizar(ctx)
     }
 
-    private fun bajarMeshmap(): List<Nodo> {
-        val c = (URL(URL_MESHMAP).openConnection() as HttpURLConnection).apply {
+    private fun bajar(url: String): String {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000; readTimeout = 60_000
             setRequestProperty("User-Agent", "CalandriApp-Android/1.0")
         }
-        val texto = c.inputStream.bufferedReader().use { it.readText() }
-        return parsearMeshmap(texto)
+        return c.inputStream.bufferedReader().use { it.readText() }
+    }
+
+    /** El mismo nodo visto por varias fuentes: queda el oído más tarde, con las fuentes juntas. */
+    fun unir(l: List<Nodo>): List<Nodo> = l.groupBy { it.id }.map { (_, vs) ->
+        val m = vs.maxBy { it.visto }
+        m.copy(
+            fuente = vs.map { it.fuente }.distinct().joinToString(" + "),
+            extra = vs.map { it.extra }.filter { it.isNotEmpty() }.distinct().joinToString(" · "),
+            corto = m.corto.ifEmpty { vs.firstNotNullOfOrNull { it.corto.ifEmpty { null } }.orEmpty() },
+            largo = m.largo.ifEmpty { vs.firstNotNullOfOrNull { it.largo.ifEmpty { null } }.orEmpty() },
+            placa = m.placa.ifEmpty { vs.firstNotNullOfOrNull { it.placa.ifEmpty { null } }.orEmpty() },
+        )
+    }
+
+    /** mapa-mesh (LoRa puro): `{"nodes":[{node_id, short_name, long_name, role, lat, lon, last_seen, hops, snr…}]}`. */
+    fun parsearMapaMesh(texto: String): List<Nodo> {
+        val a = JSONObject(texto).optJSONArray("nodes") ?: return emptyList()
+        val r = ArrayList<Nodo>()
+        for (i in 0 until a.length()) {
+            val n = a.optJSONObject(i) ?: continue
+            if (n.isNull("lat") || n.isNull("lon")) continue
+            val lat = n.optDouble("lat"); val lon = n.optDouble("lon")
+            if (lat.isNaN() || lon.isNaN() || lat !in LAT_MIN..LAT_MAX || lon !in LON_MIN..LON_MAX) continue
+            val extra = buildList {
+                if (!n.isNull("hops")) add("${n.optInt("hops")} saltos")
+                if (!n.isNull("snr")) add("SNR ${n.optDouble("snr").toInt()} dB")
+            }.joinToString(" · ")
+            r += Nodo(
+                n.optString("node_id"), n.optString("short_name"), n.optString("long_name"), "",
+                n.optString("role"), lat, lon, n.optDouble("last_seen", 0.0).toLong(), "mapa-mesh", extra,
+            )
+        }
+        return r
     }
 
     /** Pura: se prueba con un JSON de ejemplo. */
@@ -126,11 +170,11 @@ object Comunidad {
 
     private fun aJson(n: Nodo) = JSONObject().apply {
         put("id", n.id); put("c", n.corto); put("l", n.largo); put("p", n.placa); put("r", n.rol)
-        put("la", n.lat); put("lo", n.lon); put("v", n.visto); put("f", n.fuente)
+        put("la", n.lat); put("lo", n.lon); put("v", n.visto); put("f", n.fuente); put("x", n.extra)
     }
 
     private fun deJson(o: JSONObject) = Nodo(
         o.getString("id"), o.optString("c"), o.optString("l"), o.optString("p"), o.optString("r"),
-        o.getDouble("la"), o.getDouble("lo"), o.getLong("v"), o.optString("f"),
+        o.getDouble("la"), o.getDouble("lo"), o.getLong("v"), o.optString("f"), o.optString("x"),
     )
 }

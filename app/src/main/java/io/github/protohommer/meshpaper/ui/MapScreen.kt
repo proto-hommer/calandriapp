@@ -1046,6 +1046,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                             HudStat("Dist", "${PhoneLocation.formatDistance(d)} ${PhoneLocation.cardinal(b)}")
                         }
                     }
+                    if (n.extra.isNotEmpty()) HudLabel(n.extra)
                     HudLabel("${n.id} · de ${n.fuente}")
                     androidx.compose.foundation.layout.Row {
                         TextButton(onClick = {
@@ -2001,7 +2002,7 @@ private fun LayersDialog(
                     val est by C.estado.collectAsState()
                     SwitchRow(
                         "Nodos de la comunidad",
-                        est ?: "Los de Argentina en meshmap.net · verde = oído en la hora, amarillo = en el día, gris = apagado",
+                        est ?: "Argentina: meshmap.net y mapa-mesh (LoRa) · verde = oído en la hora, amarillo = en el día, gris = apagado (se olvida a las 72 h)",
                         verCom, onCom,
                     )
                     if (verCom) TextButton(onClick = { scope.launch { C.actualizar(context) } }) { Text("Actualizar ahora") }
