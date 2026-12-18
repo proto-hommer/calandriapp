@@ -66,6 +66,7 @@ object Updater {
 
     /** Al abrir la app: una vez por arranque, si está activado y hay internet. */
     suspend fun checkOnLaunch(ctx: Context) {
+        if (BuildConfig.BETA) return // beta Whiplash: se actualiza aparte, nunca con la oficial
         if (checkedThisRun || !autoCheck(ctx) || !online(ctx)) return
         checkedThisRun = true
         check(ctx, manual = false)
@@ -73,6 +74,7 @@ object Updater {
 
     /** [manual] = el botón "Buscar ahora": ignora el "más tarde" y avisa también si está al día. */
     suspend fun check(ctx: Context, manual: Boolean) {
+        if (BuildConfig.BETA) return
         if (_state.value is State.Downloading) return
         if (manual) _state.value = State.Checking
         try {

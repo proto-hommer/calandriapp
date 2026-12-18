@@ -91,6 +91,7 @@ fun SettingsScreen(vm: MeshViewModel, connected: Boolean = true) {
         }
         when (tab) {
             SettingsTab.APP -> ScrollPanels {
+                if (io.github.protohommer.meshpaper.BuildConfig.BETA) io.github.protohommer.meshpaper.whiplash.WhiplashPanel()
                 AppearancePanel()
                 MeasurementsPanel(vm)
                 OfflineMapsPanel()

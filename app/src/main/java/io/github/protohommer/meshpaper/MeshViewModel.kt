@@ -1758,6 +1758,9 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             )
         )
         if (!mine) _messages.value.lastOrNull { it.id == p.id && it.from == p.from }?.let(::notifyIncoming)
+        if (!mine) _messages.value.lastOrNull { it.id == p.id && it.from == p.from }?.let {
+            io.github.protohommer.meshpaper.whiplash.Whiplash.onText(this, it)
+        }
     }
 
     private fun addMessage(m: ChatMsg) {

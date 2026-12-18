@@ -22,5 +22,6 @@ class CalandriApp : Application(), ViewModelStoreOwner {
         super.onCreate()
         io.github.protohommer.meshpaper.ui.theme.Appearance.load(this)
         Notifier.createChannels(this)
+        io.github.protohommer.meshpaper.whiplash.Whiplash.createChannels(this)
     }
 }

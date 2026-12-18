@@ -16,6 +16,7 @@ android {
     defaultConfig {
         applicationId = "io.github.protohommer.calandriapp"
         buildConfigField("boolean", "DEMO", "false")
+        buildConfigField("boolean", "BETA", "false")
         minSdk = 26
         targetSdk = 37
         versionCode = 61
@@ -30,7 +31,17 @@ android {
         val f = file(System.getenv("CALANDRIAPP_FIRMA") ?: "${System.getProperty("user.home")}/calandriapp-firma/keystore.properties")
         if (f.exists()) f.inputStream().use { load(it) }
     }
+    val firmaBeta = Properties().apply {
+        val f = file("${System.getProperty("user.home")}/.config/whiplash/calandria-beta.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
     signingConfigs {
+        if (firmaBeta.getProperty("storeFile") != null) create("beta") {
+            storeFile = file(firmaBeta.getProperty("storeFile"))
+            storePassword = firmaBeta.getProperty("storePassword")
+            keyAlias = firmaBeta.getProperty("keyAlias")
+            keyPassword = firmaBeta.getProperty("keyPassword")
+        }
         if (firma.getProperty("storeFile") != null) create("release") {
             storeFile = file(firma.getProperty("storeFile"))
             storePassword = firma.getProperty("storePassword")
@@ -48,6 +59,15 @@ android {
             versionNameSuffix = "-demo"
             buildConfigField("boolean", "DEMO", "true")
             matchingFallbacks += listOf("debug")
+        }
+        // Beta Whiplash: se instala al lado de la oficial (otro paquete), con nuestra firma y sin auto-actualizar.
+        create("beta") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".whiplash"
+            versionNameSuffix = "-whiplash"
+            buildConfigField("boolean", "BETA", "true")
+            signingConfig = signingConfigs.findByName("beta")
+            matchingFallbacks += listOf("release")
         }
         release {
             signingConfig = signingConfigs.findByName("release")
