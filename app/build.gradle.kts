@@ -17,7 +17,6 @@ android {
         applicationId = "io.github.protohommer.calandriapp"
         buildConfigField("boolean", "DEMO", "false")
         buildConfigField("boolean", "BETA", "false")
-        buildConfigField("boolean", "PUENTE", "false")
         minSdk = 26
         targetSdk = 37
         versionCode = 61
@@ -68,15 +67,6 @@ android {
             versionNameSuffix = "-whiplash"
             buildConfigField("boolean", "BETA", "true")
             signingConfig = signingConfigs.findByName("beta")
-            matchingFallbacks += listOf("release")
-        }
-        // Igual a la beta + modo puente SMS (permisos de SMS). Sólo para el teléfono que queda de puente:
-        // Play Protect bloquea las apps de afuera de la tienda que piden SMS.
-        create("puente") {
-            initWith(getByName("beta"))
-            applicationIdSuffix = ".whiplash"
-            versionNameSuffix = "-whiplash-puente"
-            buildConfigField("boolean", "PUENTE", "true")
             matchingFallbacks += listOf("release")
         }
         release {
