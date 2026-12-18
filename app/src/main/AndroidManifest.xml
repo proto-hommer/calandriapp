@@ -36,11 +36,6 @@
     <!-- Actualizaciones desde GitHub Releases: abrir el instalador con el APK ya verificado. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Beta Whiplash: modo puente SMS (el teléfono de casa pasa mensajes entre la malla y la red celular). -->
-    <uses-permission android:name="android.permission.SEND_SMS" />
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
-    <uses-feature android:name="android.hardware.telephony" android:required="false" />
-
     <application
         android:name=".CalandriApp"
         android:allowBackup="false"
@@ -80,14 +75,6 @@
             android:name=".MeshService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|location" />
-        <receiver
-            android:name=".whiplash.SmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
     </application>
 
 </manifest>

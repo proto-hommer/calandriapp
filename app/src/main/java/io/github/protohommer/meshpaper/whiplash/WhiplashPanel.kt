@@ -37,7 +37,18 @@ fun WhiplashPanel() {
             puente = true
         }
     }
-    HudPanel(Modifier.fillMaxWidth(), title = "Puente SMS y emergencias (beta)") {
+    HudPanel(Modifier.fillMaxWidth(), title = if (io.github.protohommer.meshpaper.BuildConfig.PUENTE) "Puente SMS y emergencias (beta)" else "Emergencias (beta)") {
+        if (!io.github.protohommer.meshpaper.BuildConfig.PUENTE) {
+            Text(
+                "Esta versión trae la alarma de emergencia. El modo puente SMS viene en «Calandria β Puente», " +
+                    "para el teléfono que queda en casa.",
+                style = MaterialTheme.typography.bodySmall, color = HudTextDim,
+            )
+            HudButton(onClick = { Whiplash.probarAlarma(ctx) }, modifier = Modifier.padding(top = 8.dp)) {
+                Text("Probar alarma de emergencia")
+            }
+            return@HudPanel
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Modo puente SMS", Modifier.weight(1f))
             Switch(checked = puente, onCheckedChange = { on ->

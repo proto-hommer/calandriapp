@@ -41,7 +41,7 @@ object Whiplash {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("whiplash", Context.MODE_PRIVATE)
 
-    fun puente(ctx: Context) = prefs(ctx).getBoolean("puente", false)
+    fun puente(ctx: Context) = io.github.protohommer.meshpaper.BuildConfig.PUENTE && prefs(ctx).getBoolean("puente", false)
     fun setPuente(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("puente", on).apply()
     fun contactos(ctx: Context): String = prefs(ctx).getString("contactos", "").orEmpty()
     fun setContactos(ctx: Context, s: String) = prefs(ctx).edit().putString("contactos", s.trim()).apply()
