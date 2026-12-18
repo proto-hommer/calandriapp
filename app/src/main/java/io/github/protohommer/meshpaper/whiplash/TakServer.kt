@@ -66,8 +66,24 @@ object TakServer {
 
     private var ultimoPli = 0L
 
+    /** Respuesta al ping de ATAK; también sirve de «sigo acá» cada [LATIDO_MS]. */
+    fun pong(): String {
+        val ahora = System.currentTimeMillis()
+        return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
+            """<event version="2.0" uid="takPong" type="t-x-c-t-r" how="h-g-i-g-o" time="${hora(ahora)}" start="${hora(ahora)}" stale="${hora(ahora + 20_000)}">""" +
+            """<point lat="0.0" lon="0.0" hae="0.0" ce="9999999.0" le="9999999.0"/><detail/></event>"""
+    }
+
+    private const val LATIDO_MS = 10_000L
+
     fun iniciar(scope: CoroutineScope) {
         if (job?.isActive == true) return
+        scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                kotlinx.coroutines.delay(LATIDO_MS)
+                if (clientes.isNotEmpty()) escribir(pong())
+            }
+        }
         job = scope.launch(Dispatchers.IO) {
             try {
                 val ss = ServerSocket(PUERTO, 4, InetAddress.getByName("127.0.0.1")).also { it.reuseAddress = true }
@@ -95,7 +111,11 @@ object TakServer {
 
     private fun atender(s: Socket) {
         try {
-            leerEventos(s.getInputStream()) { xml -> deAtak(xml) }
+            leerEventos(s.getInputStream()) { xml ->
+                // ATAK corta si en 25 s no recibe nada: al ping (t-x-c-t) se le contesta en el acto.
+                if (xml.contains("type=\"t-x-c-t\"")) escritor.execute { escribirA(s, pong().toByteArray(Charsets.UTF_8)) }
+                else deAtak(xml)
+            }
         } catch (e: Exception) {
             Log.i(TAG, "ATAK se desconectó: ${e.message}")
         } finally {
@@ -158,6 +178,11 @@ object TakServer {
         if (clientes.isEmpty()) return
         val b = xml.toByteArray(Charsets.UTF_8)
         escritor.execute { escribirYa(b) }
+    }
+
+    private fun escribirA(s: Socket, b: ByteArray) {
+        runCatching { synchronized(s) { s.getOutputStream().apply { write(b); flush() } } }
+            .onFailure { runCatching { s.close() }; clientes -= s; _conectados.value = clientes.size }
     }
 
     private fun escribirYa(b: ByteArray) {
