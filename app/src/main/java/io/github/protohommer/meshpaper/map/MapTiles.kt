@@ -70,7 +70,41 @@ object MapTiles {
     fun isValidTemplate(url: String): Boolean {
         val u = url.trim()
         return (u.startsWith("https://") || u.startsWith("http://")) &&
-            "{z}" in u && "{x}" in u && "{y}" in u
+            (("{z}" in u && "{x}" in u && "{y}" in u) || "{q}" in u)
+    }
+
+    /**
+     * Beta Whiplash: los mismos mapas que se cargan en ATAK (paquete ATAK-Maps). `{q}` = quadkey
+     * de Bing, `{s}` = servidor (a/b/c). Satelitales y de relieve para el monte; Google, Bing y
+     * Esri tienen condiciones de uso propias: son para uso personal, no para publicar en la app.
+     */
+    data class Preset(val nombre: String, val url: String)
+
+    val presets = listOf(
+        Preset("OpenStreetMap", ""),
+        Preset("Google satélite", "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}"),
+        Preset("Google híbrido", "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"),
+        Preset("Google terreno", "https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}"),
+        Preset("Google calles", "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"),
+        Preset("Bing satélite", "https://ecn.t2.tiles.virtualearth.net/tiles/a{q}?g=761&mkt=es-ar"),
+        Preset("Bing híbrido", "https://ecn.t2.tiles.virtualearth.net/tiles/h{q}?g=761&mkt=es-ar"),
+        Preset("Bing calles", "https://ecn.t2.tiles.virtualearth.net/tiles/r{q}?g=761&mkt=es-ar"),
+        Preset("Esri satélite", "https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"),
+        Preset("Esri topográfico", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"),
+        Preset("Esri NatGeo", "https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}"),
+        Preset("OpenTopoMap", "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"),
+        Preset("CyclOSM", "https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png"),
+    )
+
+    /** Quadkey de Bing para un tile. */
+    fun quadKey(z: Int, x: Int, y: Int): String = buildString {
+        for (i in z downTo 1) {
+            val mask = 1 shl (i - 1)
+            var d = 0
+            if (x and mask != 0) d += 1
+            if (y and mask != 0) d += 2
+            append(d)
+        }
     }
 
     fun useInternet(ctx: Context): Boolean =
@@ -111,10 +145,17 @@ object MapTiles {
         0, 19, 256, ".png", arrayOf(template), "",
         TileSourcePolicy(2, 0),
     ) {
-        override fun getTileURLString(pMapTileIndex: Long): String = template
-            .replace("{z}", MapTileIndex.getZoom(pMapTileIndex).toString())
-            .replace("{x}", MapTileIndex.getX(pMapTileIndex).toString())
-            .replace("{y}", MapTileIndex.getY(pMapTileIndex).toString())
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            val z = MapTileIndex.getZoom(pMapTileIndex)
+            val x = MapTileIndex.getX(pMapTileIndex)
+            val y = MapTileIndex.getY(pMapTileIndex)
+            return template
+                .replace("{z}", z.toString())
+                .replace("{x}", x.toString())
+                .replace("{y}", y.toString())
+                .replace("{q}", quadKey(z, x, y))
+                .replace("{s}", "abc"[(x + y) % 3].toString())
+        }
     }
 
     // ---------- Archivos importados ----------

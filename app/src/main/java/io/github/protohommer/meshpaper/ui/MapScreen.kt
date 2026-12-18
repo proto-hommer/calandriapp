@@ -173,6 +173,12 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     // Coordenadas tocadas en un mensaje: un pin hasta que se cierra la tarjeta.
     var pointAt by remember { mutableStateOf<GeoPoint?>(null) }
     var showLayers by remember { mutableStateOf(false) }
+    // Beta Whiplash: brújula transparente sobre el mapa + destino de rumbo (Rangeman).
+    var rosa by remember { mutableStateOf(io.github.protohommer.meshpaper.BuildConfig.BETA && mapPrefs.getBoolean("rosa", false)) }
+    var rumboDest by remember { mutableStateOf<io.github.protohommer.meshpaper.whiplash.Rumbo.Destino?>(null) }
+    var rumboTel by remember { mutableStateOf<Float?>(null) }
+    var rumboPoco by remember { mutableStateOf(false) }
+    var rumboDecl by remember { mutableStateOf(0f) }
     var dark by remember { mutableStateOf(MapTiles.darkMap(context)) }
     val antennas by vm.antennas.collectAsState()
     // Las cargadas acá y las que compartió su dueño por el grupo (las de acá ganan).
@@ -391,11 +397,32 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     }
     // Brújula: el rumbo cuando uno está quieto o va despacio (ahí el GPS no lo sabe).
     val compass = remember { io.github.protohommer.meshpaper.mesh.Compass(context) }
-    DisposableEffect(guided) {
-        if (guided) compass.start()
+    DisposableEffect(guided, rosa) {
+        if (guided || rosa) compass.start()
         onDispose { compass.stop() }
     }
+    LaunchedEffect(rosa, fix) { if (rosa) fix?.let { compass.setLocation(it); rumboDecl = compass.declinationDeg } }
+    // Con la rosa a la vista (y sin la navegación guiada, que ya redibuja sola) el mapa se
+    // redibuja ~15 veces por segundo para que la línea de la brújula siga al teléfono.
+    LaunchedEffect(rosa, guided) {
+        if (!rosa || guided) return@LaunchedEffect
+        var n = 0
+        while (true) {
+            map.invalidate()
+            if (n++ % 4 == 0) { rumboTel = compass.azimuth; rumboPoco = compass.unreliable }
+            delay(66)
+        }
+    }
     val fixNow by rememberUpdatedState(fix)
+    val rumboDestNow by rememberUpdatedState(rumboDest)
+    val roseOverlay = remember {
+        io.github.protohommer.meshpaper.whiplash.RoseOverlay(
+            context,
+            centro = { fixNow?.let { GeoPoint(it.latitude, it.longitude) } },
+            rumboTelefono = { compass.azimuth ?: fixNow?.takeIf { it.hasBearing() && it.hasSpeed() && it.speed > 1f }?.bearing },
+            destino = { rumboDestNow },
+        )
+    }
     val navNow by rememberUpdatedState(nav)
     val followingNow by rememberUpdatedState(following)
     LaunchedEffect(guided) {
@@ -575,6 +602,10 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                 mv.overlays.clear()
                 mv.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
                     override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+                        if (rosa && p != null && selectedNode == null && selectedWpt == null && pointAt == null) {
+                            rumboDest = io.github.protohommer.meshpaper.whiplash.Rumbo.Destino("punto", p.latitude, p.longitude)
+                            return true
+                        }
                         selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList(); pointAt = null
                         return false
                     }
@@ -783,6 +814,27 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         setOnMarkerClickListener { _, _ -> me?.let { selectNode(it) }; true }
                     })
                 }
+                if (rosa) {
+                    rumboDest?.let { d ->
+                        val desde = fix?.let { GeoPoint(it.latitude, it.longitude) }
+                        if (desde != null) mv.overlays.add(Polyline(mv).apply {
+                            setPoints(listOf(desde, GeoPoint(d.lat, d.lon)))
+                            outlinePaint.color = 0xE000E676.toInt()
+                            outlinePaint.strokeWidth = dpPx(mv.context, 2.5f)
+                            outlinePaint.pathEffect = DashPathEffect(floatArrayOf(dpPx(mv.context, 10f), dpPx(mv.context, 6f)), 0f)
+                            isGeodesic = true
+                            infoWindow = null; setOnClickListener { _, _, _ -> false }
+                        })
+                        mv.overlays.add(Marker(mv).apply {
+                            position = GeoPoint(d.lat, d.lon)
+                            icon = waypointIcon(mv.context, "🎯")
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                            infoWindow = null
+                            setOnMarkerClickListener { _, _ -> true }
+                        })
+                    }
+                    mv.overlays.add(roseOverlay)
+                }
                 mv.invalidate()
             },
         )
@@ -836,6 +888,11 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
             if (!guided && measurements.isNotEmpty()) HudIconButton("MED", active = showMeasured, onClick = { showMeasured = !showMeasured })
             if (!guided) HudIconButton("REP", active = showOthers, onClick = { showOthers = !showOthers })
             if (!guided) HudIconButton("CAPA", onClick = { showLayers = true })
+            if (!guided && io.github.protohommer.meshpaper.BuildConfig.BETA) HudIconButton("BRÚJ", active = rosa, onClick = {
+                rosa = !rosa; mapPrefs.edit().putBoolean("rosa", rosa).apply()
+                // Al prenderla, el mapa va a uno: la rosa se dibuja sobre la posición propia.
+                if (rosa) fix?.let { map.controller.animateTo(GeoPoint(it.latitude, it.longitude), max(map.zoomLevelDouble, 16.0), 600L) }
+            })
         }
 
         val bottom = Modifier.align(Alignment.BottomStart).padding(bottom = bottomInset).padding(12.dp)
@@ -879,6 +936,10 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                     vm, waypoints.getValue(selectedWpt!!), nodes, fix, now, bottom, onClose = { selectedWpt = null },
                     collapsed = cardMin, onToggle = { cardMin = !cardMin; mapPrefs.edit().putBoolean("card_min", cardMin).apply() },
                     onGo = { w -> startNav(Nav.Target(null, w.id, "${w.iconText} ${w.name}".trim(), w.lat, w.lon)) },
+                    onRumbo = if (io.github.protohommer.meshpaper.BuildConfig.BETA) { w ->
+                        rumboDest = io.github.protohommer.meshpaper.whiplash.Rumbo.Destino("${w.iconText} ${w.name}".trim(), w.lat, w.lon)
+                        rosa = true; mapPrefs.edit().putBoolean("rosa", true).apply(); selectedWpt = null
+                    } else null,
                 )
             guided -> nav?.let { s ->
                 GuidedBottom(
@@ -888,6 +949,12 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
             }
             // Navegando, la leyenda taparía la ruta.
             nav != null -> Unit
+            rosa -> io.github.protohommer.meshpaper.whiplash.RumboPanel(
+                fix, rumboTel, rumboDecl, rumboPoco, rumboDest, bottom,
+                onIr = rumboDest?.let { d -> { rumboDest = null; startNav(Nav.Target(null, null, d.nombre, d.lat, d.lon)) } },
+                onQuitar = { rumboDest = null },
+                onCerrar = { rosa = false; rumboDest = null; mapPrefs.edit().putBoolean("rosa", false).apply() },
+            )
             else -> Legend(
                 bottom, expanded = showLegend,
                 onToggle = { showLegend = !showLegend; mapPrefs.edit().putBoolean("legend", showLegend).apply() },
@@ -1445,6 +1512,7 @@ private fun WaypointCard(
     vm: MeshViewModel, w: Wpt, nodes: Map<Int, MeshNode>, fix: Location?, now: Long,
     modifier: Modifier, onClose: () -> Unit, onGo: (Wpt) -> Unit,
     collapsed: Boolean, onToggle: () -> Unit,
+    onRumbo: ((Wpt) -> Unit)? = null,
 ) {
     var confirm by remember { mutableStateOf(false) }
     val title = if (collapsed) "Waypoint · ${w.iconText} ${w.name}".trim() else "Waypoint"
@@ -1470,6 +1538,7 @@ private fun WaypointCard(
                 Text(if (vm.canDeleteForAll(w)) "BORRAR" else "OCULTAR", color = MaterialTheme.colorScheme.error, softWrap = false)
             }
             TextButton(onClick = { onGo(w) }) { Text("Ir", color = RouteColor, softWrap = false) }
+            if (onRumbo != null) TextButton(onClick = { onRumbo(w) }) { Text("Rumbo", softWrap = false) }
             TextButton(onClick = onClose) { Text("Cerrar", softWrap = false) }
         }
     }
@@ -1763,6 +1832,26 @@ private fun LayersDialog(map: MapView, dark: Boolean, onDark: (Boolean) -> Unit,
                 msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
+                if (io.github.protohommer.meshpaper.BuildConfig.BETA) {
+                    HudLabel("Mapa", color = HudCyan)
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val actual = MapTiles.customUrl(context)
+                        for (pr in MapTiles.presets) {
+                            FilterChip(
+                                selected = pr.url == actual,
+                                onClick = { url = pr.url; MapTiles.setCustomUrl(context, pr.url); reload() },
+                                label = { Text(pr.nombre) },
+                            )
+                        }
+                    }
+                    Text(
+                        "Los satelitales de Google, Bing y Esri se guardan al mirarlos y se pueden bajar por zona " +
+                            "(Ajustes → Mapas sin conexión). Son para uso personal.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                }
                 HudLabel("Servidor de tiles", color = HudCyan)
                 OutlinedTextField(
                     value = url, singleLine = true,
@@ -1771,7 +1860,7 @@ private fun LayersDialog(map: MapView, dark: Boolean, onDark: (Boolean) -> Unit,
                     placeholder = { Text("https://…/{z}/{x}/{y}.png") },
                 )
                 val urlOk = url.isBlank() || MapTiles.isValidTemplate(url)
-                if (!urlOk) Text("Tiene que llevar {z}, {x} y {y}.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (!urlOk) Text("Tiene que llevar {z}, {x} y {y} (o {q} de Bing).", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 TextButton(
                     onClick = { MapTiles.setCustomUrl(context, url); reload() },
                     enabled = urlOk && url.trim() != MapTiles.customUrl(context),

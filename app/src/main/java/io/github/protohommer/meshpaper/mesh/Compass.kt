@@ -31,6 +31,9 @@ class Compass(private val context: Context) : SensorEventListener {
         private set
 
     private var declination = 0f
+
+    /** Declinación del lugar en grados (+ este, − oeste). Magnético = verdadero − declinación. */
+    val declinationDeg: Float get() = declination
     private val rot = FloatArray(9)
     private val remapped = FloatArray(9)
     private val orient = FloatArray(3)
