@@ -91,4 +91,13 @@ class TakTest {
         Tak.procesar(null, 0x99, comp.decompress(bytes))
         assertEquals(Formas.RUTA, Formas.lista.value[f.id]!!.tipo)
     }
+
+    @Test fun marcaDelPythonDelComando() {
+        val hex = "00000015040024060810507275656261206d6172636120574c3235f83846ed3dd0bcb7d932663732392d663831642d343639662d386364363163373039a038c2010e6465736465206c612052797a656e9a022fff2a10434f4d414e444f2d574849504c415348d802e02208308066a044703163318745a74423a87dc662246de157b506f06f61a184"
+        val b = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val p = comp.decompress(b)
+        println("tipo=${p.cotTypeString()} payload=${p.payload::class.simpleName} stale=${p.staleSeconds} cs=${p.callsign}")
+        Tak.procesar(null, 0x55, p)
+        assertTrue(Tak.marcas.value.values.any { it.nombre == "Prueba marca WL2" })
+    }
 }
