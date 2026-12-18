@@ -76,6 +76,7 @@ object Comunidad {
         archivo(ctx).writeText(a.toString())
         prefs(ctx).edit().putLong("ultima", ahora).apply()
         estado.value = "${mezcla.size} nodos · ${nuevos.size} oídos en 24 h"
+        TakServer.comunidad(mezcla.values)
         null
     }
 

@@ -61,6 +61,8 @@ object TakServer {
     @Volatile var aLaMalla: ((ByteArray) -> String?)? = null
     /** Lo que viene de ATAK también se muestra en Calandria (lo pone el ViewModel). */
     @Volatile var aCalandria: ((TakPacketV2Data) -> Unit)? = null
+    /** Chat de ATAK: sale como mensaje de texto común al canal del grupo (lo ve cualquier app). */
+    @Volatile var aTexto: ((String) -> String?)? = null
     /** Al conectarse un ATAK: le pasamos lo que ya sabemos (nodos, formas). Lo pone el ViewModel. */
     @Volatile var alConectar: (() -> Unit)? = null
 
@@ -164,6 +166,9 @@ object TakServer {
         val p = runCatching {
             parser.parse(CotMeshSanitizer.stripNonEssentialForMesh(CotMeshSanitizer.normalizeCotXml(xml)))
         }.getOrElse { return "no se pudo leer: ${it.message}" }
+        // El chat de ATAK va como texto común: así lo leen también los de la app oficial y Calandria.
+        val ch = p.payload as? TakPacketV2Data.Payload.Chat
+        if (ch != null && ch.message.isNotBlank() && aTexto != null) return aTexto?.invoke(ch.message)
         val b = runCatching { compressor.compressWithRemarksFallback(p, Tak.MAX_BYTES) }.getOrNull() ?: return "no entra en un paquete"
         aCalandria?.invoke(p)
         return aLaMalla?.invoke(b) ?: null
@@ -203,6 +208,42 @@ object TakServer {
 
     private fun hora(ms: Long) =
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
+
+    /** Un mensaje de la malla en el chat de ATAK («Todas las salas de chat»). */
+    fun chat(deId: String, deNombre: String, texto: String, lat: Double?, lon: Double?) {
+        if (clientes.isEmpty()) return
+        val ahora = System.currentTimeMillis()
+        fun e(x: String) = x.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+        val uidDe = "MESH-$deId"
+        val sala = "All Chat Rooms"
+        val mid = java.util.UUID.randomUUID().toString().take(8)
+        val la = lat ?: 0.0; val lo = lon ?: 0.0
+        val xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
+            """<event version="2.0" uid="GeoChat.$uidDe.$sala.$mid" type="b-t-f" time="${hora(ahora)}" start="${hora(ahora)}" stale="${hora(ahora + 86_400_000L)}" how="h-g-i-g-o">""" +
+            """<point lat="${"%.6f".format(Locale.US, la)}" lon="${"%.6f".format(Locale.US, lo)}" hae="9999999.0" ce="9999999.0" le="9999999.0"/>""" +
+            """<detail><__chat parent="RootContactGroup" groupOwner="false" messageId="$mid" chatroom="$sala" id="$sala" senderCallsign="${e(deNombre)}">""" +
+            """<chatgrp uid0="$uidDe" uid1="$sala" id="$sala"/></__chat><link uid="$uidDe" type="a-f-G-U-C" relation="p-p"/>""" +
+            """<remarks source="BAO.F.ATAK.$uidDe" to="$sala" time="${hora(ahora)}">${e(texto)}</remarks></detail></event>"""
+        escribir(xml)
+    }
+
+    /** Nodos de la capa «Comunidad» en ATAK, como neutrales (no son del grupo). */
+    fun comunidad(nodos: Collection<Comunidad.Nodo>) {
+        if (clientes.isEmpty()) return
+        val ahora = System.currentTimeMillis()
+        for (n in nodos) {
+            val nombre = (n.corto.ifEmpty { n.id }).replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
+            val visto = n.visto * 1000
+            // Se ve hasta 1 día después de la última vez que se oyó (como el gris de Calandria).
+            val stale = maxOf(ahora + 3_600_000L, visto + 86_400_000L)
+            escribir(
+                """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" +
+                    """<event version="2.0" uid="MESH-COM-${n.id}" type="a-n-G" time="${hora(ahora)}" start="${hora(ahora)}" stale="${hora(stale)}" how="h-e">""" +
+                    """<point lat="${"%.6f".format(Locale.US, n.lat)}" lon="${"%.6f".format(Locale.US, n.lon)}" hae="9999999.0" ce="9999999.0" le="9999999.0"/>""" +
+                    """<detail><contact callsign="$nombre"/><remarks>${n.id} · ${n.rol} ${n.placa} · comunidad (${n.fuente})</remarks></detail></event>"""
+            )
+        }
+    }
 
     /**
      * Un nodo de la malla, como unidad amiga en ATAK. Los del grupo en verde (equipo «Green»),

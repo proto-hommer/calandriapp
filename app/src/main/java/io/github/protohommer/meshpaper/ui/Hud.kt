@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -394,8 +395,10 @@ fun HudIconButton(label: String, onClick: () -> Unit, active: Boolean = false, e
         active -> HudCyan
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val chalecoOn = io.github.protohommer.meshpaper.whiplash.Chaleco.activo.collectAsState().value
+    val grande = io.github.protohommer.meshpaper.BuildConfig.BETA && chalecoOn
     Box(
-        Modifier.size(48.dp)
+        Modifier.size(if (grande) 60.dp else 48.dp)
             .clip(HudButtonShape)
             .background(if (active) HudText else HudSurface)
             .border(1.dp, if (active) HudText else HudLine, HudButtonShape)

@@ -2005,6 +2005,10 @@ private fun LayersDialog(
                         verCom, onCom,
                     )
                     if (verCom) TextButton(onClick = { scope.launch { C.actualizar(context) } }) { Text("Actualizar ahora") }
+                    val chal by io.github.protohommer.meshpaper.whiplash.Chaleco.activo.collectAsState()
+                    val chalRojo by io.github.protohommer.meshpaper.whiplash.Chaleco.rojo.collectAsState()
+                    SwitchRow("Modo chaleco", "Pantalla siempre prendida y botones grandes", chal) { io.github.protohommer.meshpaper.whiplash.Chaleco.set(context, it) }
+                    if (chal) SwitchRow("Rojo de noche", "Todo en rojo: no encandila", chalRojo) { io.github.protohommer.meshpaper.whiplash.Chaleco.setRojo(context, it) }
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
                     HudLabel("Mapa", color = HudCyan)
                     var mis by remember { mutableStateOf(MapTiles.misMapas(context)) }

@@ -52,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -120,6 +121,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
         )
         val vm = (application as CalandriApp).mesh
+        if (BuildConfig.BETA) io.github.protohommer.meshpaper.whiplash.Chaleco.cargar(this)
         handleIntent(intent)
         // Sin intro si se abre tocando una notificación: se va directo al chat.
         val firstLaunch = savedInstanceState == null && intent?.getStringExtra(Notifier.EXTRA_CONV) == null
@@ -135,7 +137,20 @@ class MainActivity : ComponentActivity() {
 
                 // La intro solo al abrir la app de cero (no al rotar ni al volver de segundo plano).
                 var intro by rememberSaveable { mutableStateOf(firstLaunch) }
-                Box(Modifier.fillMaxSize()) {
+                // Beta Whiplash: modo chaleco (pantalla prendida y todo en rojo).
+                val chaleco by io.github.protohommer.meshpaper.whiplash.Chaleco.activo.collectAsState()
+                val rojo by io.github.protohommer.meshpaper.whiplash.Chaleco.rojo.collectAsState()
+                val vista = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.runtime.SideEffect { vista.keepScreenOn = chaleco }
+                Box(
+                    Modifier.fillMaxSize().then(
+                        if (chaleco && rojo) Modifier.drawWithContent {
+                            drawContent()
+                            // Multiplicar por rojo: lo blanco queda rojo, lo negro sigue negro.
+                            drawRect(androidx.compose.ui.graphics.Color(0xFFFF2010), blendMode = androidx.compose.ui.graphics.BlendMode.Multiply)
+                        } else Modifier
+                    ),
+                ) {
                     App(vm)
                     if (intro) BrandIntro(onDone = { intro = false })
                 }

@@ -600,6 +600,10 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                 if (p.payload !is org.meshtastic.tak.TakPacketV2Data.Payload.None && p.payload !is org.meshtastic.tak.TakPacketV2Data.Payload.Pli)
                     io.github.protohommer.meshpaper.whiplash.Tak.procesar(getApplication(), _myNodeNum.value ?: 0, p)
             }
+            io.github.protohommer.meshpaper.whiplash.TakServer.aTexto = { t ->
+                val g = privateGroups().firstOrNull()?.index ?: 0
+                sendText(Conv.Channel(g).key, t)
+            }
             io.github.protohommer.meshpaper.whiplash.TakServer.alConectar = {
                 val ahora = System.currentTimeMillis() / 1000
                 for (n in _nodes.value.values) {
@@ -609,6 +613,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val yo = owner.value?.shortName ?: "Calandria"
                 for (f in io.github.protohommer.meshpaper.whiplash.Formas.lista.value.values) if (f.takUid.isEmpty()) io.github.protohommer.meshpaper.whiplash.TakServer.cot(io.github.protohommer.meshpaper.whiplash.Tak.xml(f, yo))
+                if (io.github.protohommer.meshpaper.whiplash.Comunidad.mostrar(getApplication())) io.github.protohommer.meshpaper.whiplash.TakServer.comunidad(io.github.protohommer.meshpaper.whiplash.Comunidad.nodos.value.values)
             }
             io.github.protohommer.meshpaper.whiplash.TakServer.iniciar(viewModelScope)
         }
@@ -1823,6 +1828,13 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         if (!mine) _messages.value.lastOrNull { it.id == p.id && it.from == p.from }?.let(::notifyIncoming)
         if (!mine) _messages.value.lastOrNull { it.id == p.id && it.from == p.from }?.let {
             io.github.protohommer.meshpaper.whiplash.Whiplash.onText(this, it)
+        }
+        // Beta Whiplash: el chat de la malla también en el chat de ATAK (si hay uno conectado).
+        if (BuildConfig.BETA && !mine) _nodes.value[p.from].let { n ->
+            io.github.protohommer.meshpaper.whiplash.TakServer.chat(
+                n?.id ?: "!%08x".format(p.from), n?.shortName?.ifEmpty { null } ?: n?.longName?.ifEmpty { null } ?: "!%08x".format(p.from),
+                p.decoded.payload.toStringUtf8(), n?.lat, n?.lon,
+            )
         }
     }
 
