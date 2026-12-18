@@ -179,6 +179,14 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     var rumboTel by remember { mutableStateOf<Float?>(null) }
     var rumboPoco by remember { mutableStateOf(false) }
     var rumboDecl by remember { mutableStateOf(0f) }
+    // Beta Whiplash: rutas y zonas dibujadas con el dedo.
+    remember { io.github.protohommer.meshpaper.whiplash.Formas.cargar(context) }
+    val formas by io.github.protohommer.meshpaper.whiplash.Formas.lista.collectAsState()
+    var dibujando by remember { mutableStateOf(false) }
+    var dibTipo by remember { mutableStateOf(io.github.protohommer.meshpaper.whiplash.Formas.RUTA) }
+    var dibColor by remember { mutableIntStateOf(3) }
+    var nuevaForma by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
+    var formaSel by remember { mutableStateOf<Int?>(null) }
     var dark by remember { mutableStateOf(MapTiles.darkMap(context)) }
     val antennas by vm.antennas.collectAsState()
     // Las cargadas acá y las que compartió su dueño por el grupo (las de acá ganan).
@@ -602,11 +610,11 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                 mv.overlays.clear()
                 mv.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
                     override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-                        if (rosa && p != null && selectedNode == null && selectedWpt == null && pointAt == null) {
+                        if (rosa && p != null && selectedNode == null && selectedWpt == null && pointAt == null && formaSel == null) {
                             rumboDest = io.github.protohommer.meshpaper.whiplash.Rumbo.Destino("punto", p.latitude, p.longitude)
                             return true
                         }
-                        selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList(); pointAt = null
+                        selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList(); pointAt = null; formaSel = null
                         return false
                     }
                     override fun longPressHelper(p: GeoPoint?): Boolean {
@@ -741,6 +749,24 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         })
                     }
                 }
+                for (fo in formas.values) {
+                    val pts = fo.puntos.map { GeoPoint(it.first, it.second) }
+                    if (fo.tipo == io.github.protohommer.meshpaper.whiplash.Formas.ZONA) mv.overlays.add(Polygon(mv).apply {
+                        points = pts
+                        fillPaint.color = (fo.argb and 0x00FFFFFF) or 0x33000000
+                        outlinePaint.color = fo.argb
+                        outlinePaint.strokeWidth = dpPx(mv.context, 2.5f)
+                        infoWindow = null
+                        setOnClickListener { _, _, _ -> formaSel = fo.id; selectedNode = null; selectedWpt = null; true }
+                    }) else mv.overlays.add(Polyline(mv).apply {
+                        setPoints(pts)
+                        outlinePaint.color = fo.argb
+                        outlinePaint.strokeWidth = dpPx(mv.context, 4f)
+                        outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                        infoWindow = null
+                        setOnClickListener { _, _, _ -> formaSel = fo.id; selectedNode = null; selectedWpt = null; true }
+                    })
+                }
                 pointAt?.let { p ->
                     mv.overlays.add(Marker(mv).apply {
                         position = p
@@ -873,6 +899,17 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
             )
         }
 
+        if (dibujando) {
+            io.github.protohommer.meshpaper.whiplash.DibujoCapa(dibTipo, io.github.protohommer.meshpaper.whiplash.Formas.COLORES[dibColor]) { trazo ->
+                val pr = map.projection
+                nuevaForma = trazo.map { o -> (pr.fromPixels(o.x.toInt(), o.y.toInt()) as GeoPoint).let { it.latitude to it.longitude } }
+            }
+            io.github.protohommer.meshpaper.whiplash.DibujoBarra(
+                dibTipo, dibColor, Modifier.align(Alignment.TopStart).padding(top = topInset).padding(12.dp),
+                onTipo = { dibTipo = it }, onColor = { dibColor = it }, onSalir = { dibujando = false },
+            )
+        }
+
         // Herramientas.
         Column(
             Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = topInset, bottom = bottomInset),
@@ -888,6 +925,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
             if (!guided && measurements.isNotEmpty()) HudIconButton("MED", active = showMeasured, onClick = { showMeasured = !showMeasured })
             if (!guided) HudIconButton("REP", active = showOthers, onClick = { showOthers = !showOthers })
             if (!guided) HudIconButton("CAPA", onClick = { showLayers = true })
+            if (!guided && io.github.protohommer.meshpaper.BuildConfig.BETA) HudIconButton("DIB", active = dibujando, onClick = { dibujando = !dibujando })
             if (!guided && io.github.protohommer.meshpaper.BuildConfig.BETA) HudIconButton("BRÚJ", active = rosa, onClick = {
                 rosa = !rosa; mapPrefs.edit().putBoolean("rosa", rosa).apply()
                 // Al prenderla, el mapa va a uno: la rosa se dibuja sobre la posición propia.
@@ -941,6 +979,19 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         rosa = true; mapPrefs.edit().putBoolean("rosa", true).apply(); selectedWpt = null
                     } else null,
                 )
+            formaSel != null && formas[formaSel] != null -> {
+                val fo = formas.getValue(formaSel!!)
+                io.github.protohommer.meshpaper.whiplash.FormaCard(
+                    vm, fo, nodes[fo.from]?.let { it.shortName.ifEmpty { it.id } } ?: if (fo.from == 0) "vos" else "!%08x".format(fo.from),
+                    mia = fo.from == 0 || fo.from == me, modifier = bottom,
+                    onRumbo = {
+                        val c = if (fo.tipo == io.github.protohommer.meshpaper.whiplash.Formas.ZONA) fo.puntos.map { it.first }.average() to fo.puntos.map { it.second }.average() else fo.puntos.first()
+                        rumboDest = io.github.protohommer.meshpaper.whiplash.Rumbo.Destino(fo.nombre, c.first, c.second)
+                        rosa = true; mapPrefs.edit().putBoolean("rosa", true).apply(); formaSel = null
+                    },
+                    onClose = { formaSel = null },
+                )
+            }
             guided -> nav?.let { s ->
                 GuidedBottom(
                     s, following, onRecenter = { following = true; guidedZoomSet = false },
@@ -967,6 +1018,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     }
 
     newWptAt?.let { at -> NewWaypointDialog(vm, at, onDone = { newWptAt = null }) }
+    nuevaForma?.let { pts -> io.github.protohommer.meshpaper.whiplash.FormaDialog(vm, dibTipo, dibColor, pts, onDone = { nuevaForma = null }) }
     focoSel?.let { f ->
         val aqui = io.github.protohommer.meshpaper.whiplash.Focos.posicion(context, fix)
         io.github.protohommer.meshpaper.whiplash.FocoDialog(vm, f, aqui?.first, aqui?.second, onClose = { focoSel = null })
@@ -1690,6 +1742,9 @@ private val ICON_NAMES = linkedMapOf(
     0x1F4CD to "", 0x1F525 to "Foco de incendio", 0x1F691 to "Herido", 0x26A0 to "Peligro",
     0x1F6A7 to "Camino cortado", 0x1F3C1 to "Punto de encuentro", 0x1F4A7 to "Agua", 0x1F681 to "Zona de aterrizaje",
     0x26FA to "Refugio", 0x1F697 to "Vehículo", 0x1F6A9 to "", 0x2B50 to "",
+    // Símbolos tácticos (como los de ATAK, en simple).
+    0x1F3F4 to "Puesto de comando", 0x1F441 to "Observación", 0x26D4 to "No pasar", 0x2705 to "Zona segura",
+    0x1F4E1 to "Repetidora", 0x1F43E to "Rastro", 0x1F392 to "Equipo dejado", 0x2753 to "A verificar",
 )
 private val ICONS = ICON_NAMES.keys.toList()
 private val EXPIRES = listOf("Nunca" to 0L, "1 h" to 3600L, "1 día" to 86_400L, "1 sem" to 604_800L)

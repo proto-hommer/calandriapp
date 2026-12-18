@@ -451,6 +451,22 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Beta Whiplash: manda un texto por el puerto de Calandria (rutas y zonas), en broadcast por
+     * [channel]. Devuelve null si salió hacia el nodo, o el motivo si no.
+     */
+    fun sendCalandriaText(text: String, channel: Int): String? {
+        if (link.value != LinkState.Connected) return "No hay nodo conectado: quedó guardado sólo en este teléfono."
+        val packet = MeshPacket.newBuilder()
+            .setTo(BROADCAST)
+            .setId(newPacketId())
+            .setChannel(channel)
+            .setDecoded(MeshProtos.Data.newBuilder().setPortnumValue(Calandria.PORT).setPayload(ByteString.copyFromUtf8(text)))
+            .build()
+        viewModelScope.launch { runCatching { ble.send(ToRadio.newBuilder().setPacket(packet).build()) } }
+        return null
+    }
+
     /** Compartir la posición del celular con el grupo (a través del nodo). Apagado hasta que lo decidas. */
     private val _sharePosition = MutableStateFlow(prefs.getBoolean("sharePosition", false))
     val sharePosition: StateFlow<Boolean> = _sharePosition
@@ -2161,6 +2177,8 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
 
     /** El anuncio de un nodo Calandria (o la respuesta a nuestro pedido). */
     private fun onCalandria(p: MeshPacket) {
+        if (BuildConfig.BETA && p.from != 0 && p.from != _myNodeNum.value &&
+            io.github.protohommer.meshpaper.whiplash.Formas.recibir(getApplication(), p.from, p.decoded.payload.toByteArray())) return
         Calandria.parseAntenna(p.decoded.payload.toByteArray())?.let { onSharedAntenna(p, it); return }
         val from = if (p.from == 0) _myNodeNum.value ?: return else p.from
         val info = Calandria.parse(p.decoded.payload.toByteArray(), System.currentTimeMillis() / 1000) ?: return
