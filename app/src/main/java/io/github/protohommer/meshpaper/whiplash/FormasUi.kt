@@ -138,9 +138,12 @@ fun FormaDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val (txt, f) = Formas.texto(crear())
-                val err = vm.sendCalandriaText(txt, canal)
-                Formas.agregar(ctx, f.copy(enviada = err == null))
+                // Sale en formato TAK (puerto 78): la ven otros Calandria y los que van con ATAK.
+                val f0 = crear()
+                val pq = Tak.paquete(f0, vm.owner.value?.shortName ?: "Calandria")
+                if (pq == null) { aviso = "No entra en un paquete: dibujala más simple."; return@TextButton }
+                val err = vm.sendTak(pq.first, canal)
+                Formas.agregar(ctx, pq.second.copy(enviada = err == null))
                 if (err == null) onDone() else aviso = err
             }) { Text("Mandar al grupo") }
         },
@@ -172,7 +175,7 @@ fun FormaCard(
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = {
-                if (mia && f.enviada) vm.sendCalandriaText(Formas.textoBorrar(f.id), vm.privateGroups().firstOrNull()?.index ?: 0)
+                if (mia && f.enviada) Tak.paqueteBorrar(f)?.let { vm.sendTak(it, vm.privateGroups().firstOrNull()?.index ?: 0) }
                 Formas.quitar(ctx, f.id); onClose()
             }) { Text(if (mia) "BORRAR" else "OCULTAR", color = MaterialTheme.colorScheme.error, softWrap = false) }
             TextButton(onClick = onRumbo) { Text(if (cerrada) "Rumbo al centro" else "Rumbo al inicio", softWrap = false) }

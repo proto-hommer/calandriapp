@@ -187,6 +187,9 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
     var dibColor by remember { mutableIntStateOf(3) }
     var nuevaForma by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     var formaSel by remember { mutableStateOf<Int?>(null) }
+    val takContactos by io.github.protohommer.meshpaper.whiplash.Tak.contactos.collectAsState()
+    val takMarcas by io.github.protohommer.meshpaper.whiplash.Tak.marcas.collectAsState()
+    var takSel by remember { mutableStateOf<String?>(null) }
     var dark by remember { mutableStateOf(MapTiles.darkMap(context)) }
     val antennas by vm.antennas.collectAsState()
     // Las cargadas acá y las que compartió su dueño por el grupo (las de acá ganan).
@@ -621,7 +624,7 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                             rumboDest = io.github.protohommer.meshpaper.whiplash.Rumbo.Destino("punto", p.latitude, p.longitude)
                             return true
                         }
-                        selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList(); pointAt = null; formaSel = null
+                        selectedNode = null; selectedWpt = null; rangeNode = null; stack = emptyList(); pointAt = null; formaSel = null; takSel = null
                         return false
                     }
                     override fun longPressHelper(p: GeoPoint?): Boolean {
@@ -772,6 +775,28 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
                         infoWindow = null
                         setOnClickListener { _, _, _ -> formaSel = fo.id; selectedNode = null; selectedWpt = null; true }
+                    })
+                }
+                // Beta Whiplash: lo que llega de ATAK (marcas y gente).
+                val ahoraS = System.currentTimeMillis() / 1000
+                for (m in takMarcas.values) {
+                    if (m.vence != 0L && m.vence < ahoraS) continue
+                    mv.overlays.add(Marker(mv).apply {
+                        position = GeoPoint(m.lat, m.lon)
+                        icon = waypointIcon(mv.context, m.tipo)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        infoWindow = null
+                        setOnMarkerClickListener { _, _ -> takSel = m.uid; selectedNode = null; selectedWpt = null; formaSel = null; true }
+                    })
+                }
+                for (c in takContactos.values) {
+                    mv.overlays.add(NodeMarker(mv, onLong = {}).apply {
+                        position = GeoPoint(c.lat, c.lon)
+                        val ni = chipIcon(mv.context, c.callsign.take(10).uppercase(), Glyph.FIXED, suffix = "TAK")
+                        icon = ni.first
+                        setAnchor(ni.second, 0.5f)
+                        infoWindow = null
+                        setOnMarkerClickListener { _, _ -> takSel = c.uid; selectedNode = null; selectedWpt = null; formaSel = null; true }
                     })
                 }
                 pointAt?.let { p ->
@@ -986,6 +1011,32 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
                         rosa = true; mapPrefs.edit().putBoolean("rosa", true).apply(); selectedWpt = null
                     } else null,
                 )
+            takSel != null && (takMarcas[takSel] != null || takContactos[takSel] != null) -> {
+                val m = takMarcas[takSel]; val c = takContactos[takSel]
+                val la = m?.lat ?: c!!.lat; val lo = m?.lon ?: c!!.lon
+                HudPanel(bottom.width(290.dp), title = if (c != null) "Con ATAK" else "Marca de ATAK", onClose = { takSel = null }) {
+                    Text(c?.callsign ?: "${m!!.tipo} ${m.nombre}", style = MaterialTheme.typography.titleMedium)
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (c != null) {
+                            HudStat("Visto", agoText(now, c.visto))
+                            if (c.bateria > 0) HudStat("Batería", "${c.bateria}%")
+                        }
+                        if (m != null && m.de.isNotEmpty()) HudStat("De", m.de)
+                        fix?.let { f ->
+                            val (d, b) = PhoneLocation.distanceAndBearing(f.latitude, f.longitude, la, lo)
+                            HudStat("Dist", "${PhoneLocation.formatDistance(d)} ${PhoneLocation.cardinal(b)}")
+                        }
+                    }
+                    androidx.compose.foundation.layout.Row {
+                        TextButton(onClick = {
+                            rumboDest = io.github.protohommer.meshpaper.whiplash.Rumbo.Destino(c?.callsign ?: m!!.nombre, la, lo)
+                            rosa = true; mapPrefs.edit().putBoolean("rosa", true).apply(); takSel = null
+                        }) { Text("Rumbo") }
+                        TextButton(onClick = { takSel = null; startNav(Nav.Target(null, null, c?.callsign ?: m!!.nombre, la, lo)) }) { Text("Ir", color = RouteColor) }
+                    }
+                }
+            }
             formaSel != null && formas[formaSel] != null -> {
                 val fo = formas.getValue(formaSel!!)
                 io.github.protohommer.meshpaper.whiplash.FormaCard(

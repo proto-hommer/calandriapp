@@ -124,6 +124,8 @@ dependencies {
     implementation(libs.haze) // vidrio esmerilado: desenfoca lo que hay detrás de los paneles (Android 12+)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    // Beta Whiplash: TAK (ATAK) por la malla, puerto 78 (meshtastic/TAKPacket-SDK, GPLv3).
+    implementation("org.meshtastic:takpacket-sdk:0.11.4")
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

@@ -35,6 +35,8 @@ object Formas {
         val puntos: List<Pair<Double, Double>>, val vence: Long, val creada: Long,
         /** Se mandó a la malla (las que quedaron «sólo acá» se borran sin avisar a nadie). */
         val enviada: Boolean = false,
+        /** uid de ATAK (las que vinieron por TAK); vacío en las propias. */
+        val takUid: String = "",
     ) {
         val argb: Int get() = COLORES[color.coerceIn(0, COLORES.size - 1)]
     }
@@ -74,6 +76,10 @@ object Formas {
         _lista.update { it + (f.id to f) }
         guardar(ctx)
     }
+
+    /** Para las pruebas sin Android. */
+    fun agregarSinGuardar(f: Forma) { _lista.update { it + (f.id to f) } }
+    fun quitarSinGuardar(id: Int) { _lista.update { it - id } }
 
     fun quitar(ctx: Context, id: Int) {
         _lista.update { it - id }
@@ -239,13 +245,13 @@ object Formas {
 
     private fun aJson(f: Forma) = JSONObject().apply {
         put("id", f.id); put("t", f.tipo.toString()); put("c", f.color); put("n", f.nombre); put("f", f.from)
-        put("v", f.vence); put("cr", f.creada); put("e", f.enviada)
+        put("v", f.vence); put("cr", f.creada); put("e", f.enviada); put("tu", f.takUid)
         put("p", JSONArray().apply { f.puntos.forEach { put(it.first); put(it.second) } })
     }
 
     private fun deJson(o: JSONObject): Forma? = runCatching {
         val p = o.getJSONArray("p")
         val pts = (0 until p.length() / 2).map { p.getDouble(it * 2) to p.getDouble(it * 2 + 1) }
-        Forma(o.getInt("id"), o.getString("t")[0], o.getInt("c"), o.getString("n"), o.getInt("f"), pts, o.getLong("v"), o.getLong("cr"), o.optBoolean("e", false))
+        Forma(o.getInt("id"), o.getString("t")[0], o.getInt("c"), o.getString("n"), o.getInt("f"), pts, o.getLong("v"), o.getLong("cr"), o.optBoolean("e", false), o.optString("tu", ""))
     }.getOrNull()
 }

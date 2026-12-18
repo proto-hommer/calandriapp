@@ -455,6 +455,33 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
      * Beta Whiplash: manda un texto por el puerto de Calandria (rutas y zonas), en broadcast por
      * [channel]. Devuelve null si salió hacia el nodo, o el motivo si no.
      */
+    fun sendTak(bytes: ByteArray, channel: Int): String? {
+        if (link.value != LinkState.Connected) return "No hay nodo conectado: quedó guardado sólo en este teléfono."
+        val packet = MeshPacket.newBuilder()
+            .setTo(BROADCAST)
+            .setId(newPacketId())
+            .setChannel(channel)
+            .setDecoded(MeshProtos.Data.newBuilder().setPortnumValue(io.github.protohommer.meshpaper.whiplash.Tak.PORT).setPayload(ByteString.copyFrom(bytes)))
+            .build()
+        viewModelScope.launch { runCatching { ble.send(ToRadio.newBuilder().setPacket(packet).build()) } }
+        return null
+    }
+
+    /** Beta Whiplash: paquete TAK (ATAK) que llegó por la malla. */
+    private fun onTak(p: MeshPacket) {
+        if (p.from == 0 || p.from == _myNodeNum.value) return
+        val aviso = io.github.protohommer.meshpaper.whiplash.Tak.recibir(getApplication(), p.from, p.decoded.payload.toByteArray()) ?: return
+        if (_messages.value.any { it.id == p.id && it.from == p.from }) return
+        val m = ChatMsg(
+            conv = Conv.Channel(p.channel).key, id = p.id, from = p.from, to = BROADCAST, channel = p.channel,
+            text = aviso, time = System.currentTimeMillis() / 1000, mine = false, status = MsgStatus.RECEIVED,
+            hops = hopsOf(p.hopStart, p.hopLimit),
+        )
+        addMessage(m)
+        notifyIncoming(m)
+        io.github.protohommer.meshpaper.whiplash.Whiplash.onText(this, m)
+    }
+
     fun sendCalandriaText(text: String, channel: Int): String? {
         if (link.value != LinkState.Connected) return "No hay nodo conectado: quedó guardado sólo en este teléfono."
         val packet = MeshPacket.newBuilder()
@@ -2123,6 +2150,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
             PortNum.TRACEROUTE_APP -> onTraceroute(p)
             PortNum.TELEMETRY_APP -> onTelemetry(p)
             else -> if (p.decoded.portnumValue == Calandria.PORT) onCalandria(p)
+                else if (BuildConfig.BETA && p.decoded.portnumValue == io.github.protohommer.meshpaper.whiplash.Tak.PORT) onTak(p)
         }
         val from = p.from
         if (from == 0 || from == _myNodeNum.value) return
