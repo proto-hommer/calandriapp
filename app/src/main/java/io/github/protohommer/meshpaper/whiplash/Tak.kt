@@ -69,6 +69,7 @@ object Tak {
         val p = runCatching { compressor.decompress(payload) }.getOrElse {
             Log.w(TAG, "no pude leer un paquete TAK de !%08x: %s".format(nodo, it.message)); return null
         }
+        TakServer.desdeMalla(p)
         return procesar(ctx, nodo, p)
     }
 

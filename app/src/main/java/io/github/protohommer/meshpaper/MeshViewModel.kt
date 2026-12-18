@@ -592,6 +592,26 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (BuildConfig.DEMO) loadDemo()
+        if (BuildConfig.BETA) {
+            // Beta Whiplash: servidor TAK local para ATAK en el mismo teléfono (127.0.0.1:8088).
+            io.github.protohommer.meshpaper.whiplash.TakServer.aLaMalla = { b -> sendTak(b, privateGroups().firstOrNull()?.index ?: 0) }
+            io.github.protohommer.meshpaper.whiplash.TakServer.aCalandria = { p ->
+                // La posición del propio ATAK no se dibuja: es este mismo teléfono.
+                if (p.payload !is org.meshtastic.tak.TakPacketV2Data.Payload.None && p.payload !is org.meshtastic.tak.TakPacketV2Data.Payload.Pli)
+                    io.github.protohommer.meshpaper.whiplash.Tak.procesar(getApplication(), _myNodeNum.value ?: 0, p)
+            }
+            io.github.protohommer.meshpaper.whiplash.TakServer.alConectar = {
+                val ahora = System.currentTimeMillis() / 1000
+                for (n in _nodes.value.values) {
+                    val la = n.lat ?: continue; val lo = n.lon ?: continue
+                    if (n.num == _myNodeNum.value || ahora - n.lastHeard > 24 * 3600) continue
+                    io.github.protohommer.meshpaper.whiplash.TakServer.nodo(n.id, n.shortName.ifEmpty { n.longName.ifEmpty { n.id } }, la, lo, n.num in groupNums, n.battery)
+                }
+                val yo = owner.value?.shortName ?: "Calandria"
+                for (f in io.github.protohommer.meshpaper.whiplash.Formas.lista.value.values) if (f.takUid.isEmpty()) io.github.protohommer.meshpaper.whiplash.TakServer.cot(io.github.protohommer.meshpaper.whiplash.Tak.xml(f, yo))
+            }
+            io.github.protohommer.meshpaper.whiplash.TakServer.iniciar(viewModelScope)
+        }
         viewModelScope.launch {
             var prev: LinkState = LinkState.Disconnected
             link.collect {
@@ -2716,6 +2736,13 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
         }
         // El propio nodo: su rastro sale del GPS del teléfono, no del eco de su posición.
         if (from != _myNodeNum.value) recordTrack(from, pos.latitudeI / 1e7, pos.longitudeI / 1e7, t)
+        // Beta Whiplash: los nodos de la malla aparecen en ATAK (si hay uno conectado a Calandria).
+        if (BuildConfig.BETA && from != _myNodeNum.value) _nodes.value[from]?.let { n ->
+            io.github.protohommer.meshpaper.whiplash.TakServer.nodo(
+                n.id, n.shortName.ifEmpty { n.longName.ifEmpty { n.id } }, pos.latitudeI / 1e7, pos.longitudeI / 1e7,
+                from in groupNums, n.battery,
+            )
+        }
     }
 
     private fun upsert(n: NodeInfo) {
@@ -2762,6 +2789,7 @@ class MeshViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        if (BuildConfig.BETA) io.github.protohommer.meshpaper.whiplash.TakServer.detener()
         phoneLocation.stop()
         stopScan()
         ble.disconnect()

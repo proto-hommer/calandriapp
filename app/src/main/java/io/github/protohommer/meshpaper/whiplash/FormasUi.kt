@@ -144,6 +144,7 @@ fun FormaDialog(
                 if (pq == null) { aviso = "No entra en un paquete: dibujala más simple."; return@TextButton }
                 val err = vm.sendTak(pq.first, canal)
                 Formas.agregar(ctx, pq.second.copy(enviada = err == null))
+                TakServer.cot(Tak.xml(pq.second, vm.owner.value?.shortName ?: "Calandria"))
                 if (err == null) onDone() else aviso = err
             }) { Text("Mandar al grupo") }
         },
