@@ -2007,10 +2007,24 @@ private fun LayersDialog(
                     if (verCom) TextButton(onClick = { scope.launch { C.actualizar(context) } }) { Text("Actualizar ahora") }
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
                     HudLabel("Mapa", color = HudCyan)
+                    var mis by remember { mutableStateOf(MapTiles.misMapas(context)) }
+                    var nuevoNombre by remember { mutableStateOf("") }
+                    var nuevaUrl by remember { mutableStateOf("") }
+                    var aviso by remember { mutableStateOf<String?>(null) }
+                    val importar = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                        var ok = 0; var mal = 0
+                        for (u in uris) {
+                            val xml = runCatching { context.contentResolver.openInputStream(u)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+                            val pr = xml?.let { MapTiles.deXmlAtak(it) }
+                            if (pr != null) { MapTiles.agregarMapa(context, pr); ok++ } else mal++
+                        }
+                        mis = MapTiles.misMapas(context)
+                        aviso = "Agregados: $ok" + if (mal > 0) " · no son mapas de ATAK: $mal" else ""
+                    }
+                    val actual = MapTiles.customUrl(context)
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val actual = MapTiles.customUrl(context)
-                        for (pr in MapTiles.presets) {
+                        for (pr in MapTiles.presets + mis) {
                             FilterChip(
                                 selected = pr.url == actual,
                                 onClick = { url = pr.url; MapTiles.setCustomUrl(context, pr.url); reload() },
@@ -2018,13 +2032,40 @@ private fun LayersDialog(
                             )
                         }
                     }
+                    if (mis.isNotEmpty()) {
+                        HudLabel("Mis mapas (tocá ✕ para quitar)")
+                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (pr in mis) TextButton(onClick = { MapTiles.quitarMapa(context, pr); mis = MapTiles.misMapas(context) }) {
+                                Text("✕ ${pr.nombre}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    HudLabel("Agregar un mapa", color = HudCyan)
                     Text(
-                        "Los satelitales de Google, Bing y Esri se guardan al mirarlos y se pueden bajar por zona " +
-                            "(Ajustes → Mapas sin conexión). Son para uso personal.",
+                        "La app trae sólo mapas libres. Otros (satelitales, topográficos) los agregás vos: " +
+                            "con su dirección o importando el .xml que usa ATAK.",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    OutlinedTextField(value = nuevoNombre, singleLine = true, onValueChange = { nuevoNombre = it.take(40) }, label = { Text("Nombre") })
+                    OutlinedTextField(
+                        value = nuevaUrl, singleLine = true, onValueChange = { nuevaUrl = it },
+                        label = { Text("Dirección") }, placeholder = { Text("https://…/{z}/{x}/{y}.png") },
+                    )
+                    Row {
+                        TextButton(
+                            enabled = nuevoNombre.isNotBlank() && MapTiles.isValidTemplate(nuevaUrl),
+                            onClick = {
+                                MapTiles.agregarMapa(context, MapTiles.Preset(nuevoNombre.trim(), nuevaUrl.trim()))
+                                mis = MapTiles.misMapas(context); nuevoNombre = ""; nuevaUrl = ""; aviso = "Agregado."
+                            },
+                        ) { Text("Agregar") }
+                        TextButton(onClick = { importar.launch(arrayOf("text/xml", "application/xml", "*/*")) }) { Text("Importar de ATAK (.xml)") }
+                    }
+                    aviso?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
                 }
+                if (!io.github.protohommer.meshpaper.BuildConfig.BETA) {
                 HudLabel("Servidor de tiles", color = HudCyan)
                 OutlinedTextField(
                     value = url, singleLine = true,
@@ -2039,7 +2080,7 @@ private fun LayersDialog(
                     enabled = urlOk && url.trim() != MapTiles.customUrl(context),
                 ) { Text("Usar este servidor") }
                 HorizontalDivider(Modifier.padding(vertical = 10.dp))
-
+                }
                 HudLabel("Bajar zonas para usar sin señal", color = HudCyan)
                 Text(
                     "Está en Ajustes → Mapas sin conexión: elegís los cuadrantes en una cuadrícula y se baja " +

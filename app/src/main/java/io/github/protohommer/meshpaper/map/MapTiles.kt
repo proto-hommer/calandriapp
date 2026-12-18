@@ -74,27 +74,50 @@ object MapTiles {
     }
 
     /**
-     * Beta Whiplash: los mismos mapas que se cargan en ATAK (paquete ATAK-Maps). `{q}` = quadkey
-     * de Bing, `{s}` = servidor (a/b/c). Satelitales y de relieve para el monte; Google, Bing y
-     * Esri tienen condiciones de uso propias: son para uso personal, no para publicar en la app.
+     * Beta Whiplash: mapas. La app trae sólo los de uso libre (con su atribución). Los que tienen
+     * condiciones propias (Google, Bing, Esri…) no vienen adentro: cada uno los agrega a mano con
+     * su dirección o importando el mismo .xml que usa ATAK (como hace ATAK-Maps). `{q}` = quadkey
+     * de Bing, `{s}` = servidor (a/b/c).
      */
     data class Preset(val nombre: String, val url: String)
 
     val presets = listOf(
         Preset("OpenStreetMap", ""),
-        Preset("Google satélite", "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}"),
-        Preset("Google híbrido", "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"),
-        Preset("Google terreno", "https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}"),
-        Preset("Google calles", "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"),
-        Preset("Bing satélite", "https://ecn.t2.tiles.virtualearth.net/tiles/a{q}?g=761&mkt=es-ar"),
-        Preset("Bing híbrido", "https://ecn.t2.tiles.virtualearth.net/tiles/h{q}?g=761&mkt=es-ar"),
-        Preset("Bing calles", "https://ecn.t2.tiles.virtualearth.net/tiles/r{q}?g=761&mkt=es-ar"),
-        Preset("Esri satélite", "https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"),
-        Preset("Esri topográfico", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"),
-        Preset("Esri NatGeo", "https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}"),
         Preset("OpenTopoMap", "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"),
         Preset("CyclOSM", "https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png"),
     )
+
+    /** Los que agregó el usuario. */
+    fun misMapas(ctx: Context): List<Preset> = runCatching {
+        val a = org.json.JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("misMapas", "[]"))
+        (0 until a.length()).map { a.getJSONObject(it).let { o -> Preset(o.getString("n"), o.getString("u")) } }
+    }.getOrDefault(emptyList())
+
+    fun guardarMisMapas(ctx: Context, l: List<Preset>) {
+        val a = org.json.JSONArray()
+        l.forEach { a.put(org.json.JSONObject().put("n", it.nombre).put("u", it.url)) }
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("misMapas", a.toString()).apply()
+    }
+
+    fun agregarMapa(ctx: Context, p: Preset) {
+        // Los que ya vienen en la app no se repiten (el CyclOSM o el OpenTopoMap de ATAK-Maps).
+        if (presets.any { it.nombre.equals(p.nombre, ignoreCase = true) }) return
+        guardarMisMapas(ctx, misMapas(ctx).filter { it.url != p.url && !it.nombre.equals(p.nombre, ignoreCase = true) } + p)
+    }
+    fun quitarMapa(ctx: Context, p: Preset) = guardarMisMapas(ctx, misMapas(ctx).filter { it.url != p.url })
+
+    /**
+     * Lee un mapa de ATAK (`<customMapSource>` con `<name>` y `<url>`, el formato de ATAK-Maps).
+     * Devuelve null si no es eso.
+     */
+    fun deXmlAtak(xml: String): Preset? {
+        fun tag(t: String) = Regex("<$t>\\s*(.*?)\\s*</$t>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
+        val nombre = tag("name")?.takeIf { it.isNotBlank() } ?: return null
+        val url = tag("url")?.replace("&amp;", "&")
+            ?.replace("{\$z}", "{z}")?.replace("{\$x}", "{x}")?.replace("{\$y}", "{y}")
+            ?.replace("{\$q}", "{q}")?.replace("{\$serverpart}", "{s}") ?: return null
+        return Preset(nombre.take(40), url).takeIf { isValidTemplate(it.url) }
+    }
 
     /** Fotos satelitales (oscuras y con mucho detalle): la brújula va con borde oscuro. */
     fun esSatelital(url: String): Boolean =

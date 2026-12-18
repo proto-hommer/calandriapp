@@ -21,3 +21,17 @@ class ComunidadTest {
         assertEquals(2, Comunidad.frescura(n, 1797600000L + 90_000))
     }
 }
+
+class MapasAtakTest {
+    @Test fun leeXmlDeAtakMaps() {
+        val xml = """<?xml version="1.0" encoding="UTF-8"?><customMapSource><name>Bing Hybrid</name><minZoom>0</minZoom>
+            <url>https://ecn.t{${'$'}serverpart}.tiles.virtualearth.net/tiles/h{${'$'}q}?g=761&amp;mkt=en-us</url></customMapSource>"""
+        val p = io.github.protohommer.meshpaper.map.MapTiles.deXmlAtak(xml)!!
+        assertEquals("Bing Hybrid", p.nombre)
+        assertEquals("https://ecn.t{s}.tiles.virtualearth.net/tiles/h{q}?g=761&mkt=en-us", p.url)
+        val g = io.github.protohommer.meshpaper.map.MapTiles.deXmlAtak(
+            "<customMapSource><name>G</name><url>https://mt1.google.com/vt/lyrs=y&amp;x={${'$'}x}&amp;y={${'$'}y}&amp;z={${'$'}z}</url></customMapSource>")!!
+        assertEquals("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", g.url)
+        assertEquals(null, io.github.protohommer.meshpaper.map.MapTiles.deXmlAtak("<foo/>"))
+    }
+}
