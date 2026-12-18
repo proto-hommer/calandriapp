@@ -96,6 +96,10 @@ object MapTiles {
         Preset("CyclOSM", "https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png"),
     )
 
+    /** Fotos satelitales (oscuras y con mucho detalle): la brújula va con borde oscuro. */
+    fun esSatelital(url: String): Boolean =
+        listOf("lyrs=s", "lyrs=y", "/tiles/a", "/tiles/h", "World_Imagery").any { it in url }
+
     /** Quadkey de Bing para un tile. */
     fun quadKey(z: Int, x: Int, y: Int): String = buildString {
         for (i in z downTo 1) {

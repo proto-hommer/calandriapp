@@ -429,6 +429,13 @@ fun MapScreen(vm: MeshViewModel, onMessage: (Int) -> Unit, modifier: Modifier = 
             centro = { fixNow?.let { GeoPoint(it.latitude, it.longitude) } },
             rumboTelefono = { compass.azimuth ?: fixNow?.takeIf { it.hasBearing() && it.hasSpeed() && it.speed > 1f }?.bearing },
             destino = { rumboDestNow },
+            estilo = {
+                when {
+                    MapTiles.esSatelital(MapTiles.customUrl(context)) -> 2
+                    MapTiles.darkMap(context) -> 0
+                    else -> 1
+                }
+            },
         )
     }
     val navNow by rememberUpdatedState(nav)

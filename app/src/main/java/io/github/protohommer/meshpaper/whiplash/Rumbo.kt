@@ -63,6 +63,8 @@ class RoseOverlay(
     private val centro: () -> GeoPoint?,
     private val rumboTelefono: () -> Float?,
     private val destino: () -> Rumbo.Destino?,
+    /** 0 = mapa oscuro, 1 = mapa claro (calles de día), 2 = satélite. */
+    private val estilo: () -> Int = { 0 },
 ) : Overlay() {
     private val dp = ctx.resources.displayMetrics.density
     private val aro = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -84,9 +86,32 @@ class RoseOverlay(
         pathEffect = DashPathEffect(floatArrayOf(10f * dp, 6f * dp), 0f)
     }
     private val p = Point()
+    private var estiloAplicado = -1
+
+    /** Colores según el mapa: sobre claro, azul oscuro con halo blanco; sobre satélite, cian con borde negro. */
+    private fun aplicar(e: Int) {
+        if (e == estiloAplicado) return
+        estiloAplicado = e
+        val linea = when (e) { 1 -> 0xE00D2B5E.toInt(); else -> 0xE000E5FF.toInt() }
+        val halo = if (e == 1) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+        aro.color = linea; marca.color = linea
+        aro.strokeWidth = (if (e == 0) 1.5f else 2.2f) * dp
+        marca.strokeWidth = (if (e == 0) 1.2f else 1.8f) * dp
+        aro.setShadowLayer(if (e == 0) 0f else 2f * dp, 0f, 0f, halo)
+        marca.setShadowLayer(if (e == 0) 0f else 2f * dp, 0f, 0f, halo)
+        fondo.color = when (e) { 1 -> 0x22FFFFFF; 2 -> 0x1A000000; else -> 0x22000000 }
+        texto.color = if (e == 1) 0xFF0D2B5E.toInt() else 0xF0FFFFFF.toInt()
+        texto.setShadowLayer(2.5f * dp, 0f, 0f, halo)
+        norte.color = if (e == 1) 0xFFD50000.toInt() else 0xFFFF4040.toInt()
+        norte.setShadowLayer(2.5f * dp, 0f, 0f, halo)
+        proa.setShadowLayer(if (e == 0) 0f else 2f * dp, 0f, 0f, halo)
+        aDestino.color = if (e == 1) 0xF000A152.toInt() else 0xF000E676.toInt()
+        aDestino.setShadowLayer(if (e == 0) 0f else 2f * dp, 0f, 0f, halo)
+    }
 
     override fun draw(c: Canvas, map: MapView, shadow: Boolean) {
         if (shadow) return
+        aplicar(estilo())
         val proj = map.projection
         val g = centro() ?: (map.mapCenter as? GeoPoint) ?: return
         proj.toPixels(g, p)
@@ -95,8 +120,9 @@ class RoseOverlay(
         // El canvas de osmdroid ya viene girado con el mapa: 0° de la rosa = norte del mapa.
         c.drawCircle(cx, cy, r, fondo)
         c.drawCircle(cx, cy, r, aro)
+        val a0 = aro.alpha
         c.drawCircle(cx, cy, r * 0.62f, aro.apply { alpha = 90 })
-        aro.alpha = 200
+        aro.alpha = a0
         for (deg in 0 until 360 step 5) {
             val largo = when { deg % 30 == 0 -> 14f; deg % 10 == 0 -> 9f; else -> 5f } * dp
             val a = Math.toRadians(deg.toDouble())
