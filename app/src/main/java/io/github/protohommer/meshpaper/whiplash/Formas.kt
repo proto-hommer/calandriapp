@@ -88,12 +88,25 @@ object Formas {
     fun texto(f: Forma): Pair<String, Forma> {
         var tol = 0.0
         var pts = f.puntos
+        var ultima: Pair<String, Forma>? = null
         while (true) {
             val t = armar(f.copy(puntos = pts))
-            if (t.toByteArray().size <= MAX_BYTES || pts.size <= 2) return t to f.copy(puntos = pts)
-            tol = if (tol == 0.0) 0.00002 else tol * 1.6
+            if (t.toByteArray().size <= MAX_BYTES) return t to f.copy(puntos = pts)
+            ultima = t to f.copy(puntos = pts)
+            if (pts.size <= 2) break
+            tol = if (tol == 0.0) 0.00002 else tol * 1.3
             pts = simplificar(f.puntos, tol, cerrada = f.tipo == ZONA)
+            // Antes de quedar en una recta (pierde la forma), mejor muestrear parejo hasta que entre.
+            if (pts.size < 6 && f.puntos.size >= 6) break
         }
+        var n = minOf(f.puntos.size, 40)
+        while (n >= 3) {
+            val m = (0 until n).map { f.puntos[it * (f.puntos.size - 1) / (n - 1)] }
+            val t = armar(f.copy(puntos = m))
+            if (t.toByteArray().size <= MAX_BYTES) return t to f.copy(puntos = m)
+            n--
+        }
+        return ultima!!
     }
 
     private fun armar(f: Forma): String {
@@ -125,29 +138,36 @@ object Formas {
             if (f != null && f.from == from) quitar(ctx, id)
             return true
         }
-        val shp = partes.firstOrNull { it.startsWith("shp=") } ?: return false
+        if (partes.none { it.startsWith("shp=") }) return false
+        decodificar(s, from, System.currentTimeMillis() / 1000)?.let { agregar(ctx, it) }
+        return true
+    }
+
+    /** La forma de un texto «shp=», o null si viene mal. Pura: se puede probar sin Android. */
+    fun decodificar(s: String, from: Int, ahora: Long): Forma? {
+        val partes = s.split(';')
+        val shp = partes.firstOrNull { it.startsWith("shp=") } ?: return null
         val nombre = partes.firstOrNull { it.startsWith("n=") }?.substring(2).orEmpty()
         val v = shp.substring(4).split(',')
-        if (v.size < 8) return true
-        val id = v[0].toLongOrNull(16)?.toInt() ?: return true
-        val tipo = v[1].firstOrNull()?.takeIf { it == RUTA || it == ZONA } ?: return true
+        if (v.size < 8) return null
+        val id = v[0].toLongOrNull(16)?.toInt() ?: return null
+        val tipo = v[1].firstOrNull()?.takeIf { it == RUTA || it == ZONA } ?: return null
         val color = v[2].toIntOrNull()?.coerceIn(0, COLORES.size - 1) ?: 0
         val vence = v[3].toLongOrNull() ?: 0L
         val pts = ArrayList<Pair<Double, Double>>()
-        var la = v[4].toLongOrNull() ?: return true
-        var lo = v[5].toLongOrNull() ?: return true
+        var la = v[4].toLongOrNull() ?: return null
+        var lo = v[5].toLongOrNull() ?: return null
         pts += la / 1e5 to lo / 1e5
         var i = 6
         while (i + 1 < v.size) {
-            la += v[i].toLongOrNull(36) ?: return true
-            lo += v[i + 1].toLongOrNull(36) ?: return true
-            if (abs(la) > 9_000_000 || abs(lo) > 18_000_000) return true
+            la += v[i].toLongOrNull(36) ?: return null
+            lo += v[i + 1].toLongOrNull(36) ?: return null
+            if (abs(la) > 9_000_000 || abs(lo) > 18_000_000) return null
             pts += la / 1e5 to lo / 1e5
             i += 2
         }
-        if (pts.size < 2) return true
-        agregar(ctx, Forma(id, tipo, color, nombre.take(30), from, pts, vence, System.currentTimeMillis() / 1000, enviada = true))
-        return true
+        if (pts.size < 2) return null
+        return Forma(id, tipo, color, nombre.take(30), from, pts, vence, ahora, enviada = true)
     }
 
     // ---------- Geometría ----------
