@@ -28,6 +28,17 @@ object Comunidad {
     private const val TAG = "Comunidad"
     private const val URL_MESHMAP = "https://meshmap.net/nodes.json"
     private const val URL_MAPAMESH = "https://mapa-mesh.hopto.org/api/nodes"
+
+    /**
+     * Otros mapas de LoRa puro de la lista de MeshArg. Se usan SÓLO con permiso de su dueño:
+     * [habilitada] = false hasta que lo dé (pedido el 18-dic-2026).
+     */
+    data class Fuente(val nombre: String, val url: String, val formato: String, val habilitada: Boolean)
+    val OTRAS = listOf(
+        Fuente("sharemymesh", "https://mapa.sharemymesh.com/api/nodes", "mapamesh", false),
+        Fuente("Nemexis", "https://meshseer.nemexix.com/api/nodes/roster", "meshseer", false),
+        Fuente("Fernando", "https://mesh.fermunoz.com.ar/api/nodes", "meshmonitor", false),
+    )
     /** Argentina, con un margen. */
     private const val LAT_MIN = -56.0; private const val LAT_MAX = -21.0
     private const val LON_MIN = -74.5; private const val LON_MAX = -53.0
@@ -77,7 +88,17 @@ object Comunidad {
             estado.value = "Sin conexión: quedan los guardados"
             return@withContext "sin conexión"
         }
-        val nuevos = unir(deMeshmap.orEmpty() + deMapaMesh.orEmpty())
+        val deOtras = OTRAS.filter { it.habilitada }.flatMap { f ->
+            runCatching {
+                val t = bajar(f.url)
+                when (f.formato) {
+                    "mapamesh" -> parsearMapaMesh(t).map { it.copy(fuente = f.nombre) }
+                    "meshseer" -> parsearMeshseer(t, f.nombre)
+                    else -> parsearMeshMonitor(t, f.nombre)
+                }
+            }.onFailure { Log.w(TAG, "${f.nombre}: ${it.message}") }.getOrDefault(emptyList())
+        }
+        val nuevos = unir(deMeshmap.orEmpty() + deMapaMesh.orEmpty() + deOtras)
         val ahora = System.currentTimeMillis() / 1000
         val mezcla = (_nodos.value + nuevos.associateBy { it.id }.mapValues { (id, n) ->
             // Si el guardado se oyó más tarde (no debería), queda el más nuevo.
@@ -117,6 +138,46 @@ object Comunidad {
             largo = m.largo.ifEmpty { vs.firstNotNullOfOrNull { it.largo.ifEmpty { null } }.orEmpty() },
             placa = m.placa.ifEmpty { vs.firstNotNullOfOrNull { it.placa.ifEmpty { null } }.orEmpty() },
         )
+    }
+
+    /** meshseer (Nemexis): `[{node_id, short_name, long_name, hardware_model, role, last_heard_at ISO, latitude, longitude, hops_away, is_mqtt…}]`. */
+    fun parsearMeshseer(texto: String, fuente: String): List<Nodo> {
+        val a = JSONArray(texto)
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+        val r = ArrayList<Nodo>()
+        for (i in 0 until a.length()) {
+            val n = a.optJSONObject(i) ?: continue
+            if (n.isNull("latitude") || n.isNull("longitude")) continue
+            val lat = n.optDouble("latitude"); val lon = n.optDouble("longitude")
+            if (lat.isNaN() || lon.isNaN() || lat !in LAT_MIN..LAT_MAX || lon !in LON_MIN..LON_MAX) continue
+            val visto = runCatching { fmt.parse(n.optString("last_heard_at").take(19))!!.time / 1000 }.getOrDefault(0L)
+            val extra = buildList {
+                if (!n.isNull("hops_away")) add("${n.optInt("hops_away")} saltos")
+                if (n.optBoolean("is_mqtt")) add("por MQTT")
+            }.joinToString(" · ")
+            r += Nodo(n.optString("node_id"), n.optString("short_name"), n.optString("long_name"), n.optString("hardware_model"),
+                n.optString("role"), lat, lon, visto, fuente, extra)
+        }
+        return r
+    }
+
+    /** MeshMonitor (Fernando): `[{nodeNum, user{id, shortName, longName}, position{latitude, longitude}, lastHeard, hideFromMap…}]`. */
+    fun parsearMeshMonitor(texto: String, fuente: String): List<Nodo> {
+        val a = JSONArray(texto)
+        val r = ArrayList<Nodo>()
+        for (i in 0 until a.length()) {
+            val n = a.optJSONObject(i) ?: continue
+            // Lo que el dueño del mapa marcó como oculto o privado no se toma.
+            if (n.optBoolean("hideFromMap") || n.optBoolean("isIgnored") || n.optBoolean("positionOverrideIsPrivate")) continue
+            val pos = n.optJSONObject("position") ?: continue
+            val lat = pos.optDouble("latitude"); val lon = pos.optDouble("longitude")
+            if (lat.isNaN() || lon.isNaN() || lat !in LAT_MIN..LAT_MAX || lon !in LON_MIN..LON_MAX) continue
+            val u = n.optJSONObject("user")
+            val id = u?.optString("id")?.ifEmpty { null } ?: "!%08x".format(n.optLong("nodeNum"))
+            r += Nodo(id, u?.optString("shortName").orEmpty(), u?.optString("longName").orEmpty(), "", "",
+                lat, lon, n.optLong("lastHeard"), fuente, if (n.optBoolean("viaMqtt")) "por MQTT" else "")
+        }
+        return r
     }
 
     /** mapa-mesh (LoRa puro): `{"nodes":[{node_id, short_name, long_name, role, lat, lon, last_seen, hops, snr…}]}`. */

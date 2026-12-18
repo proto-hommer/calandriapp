@@ -39,6 +39,19 @@ class MapaMeshTest {
     }
 }
 
+class OtrasFuentesTest {
+    @Test fun meshseerYMeshMonitor() {
+        val ms = Comunidad.parsearMeshseer("""[{"node_id":"!735d0a95","short_name":"T4BV","long_name":"T4Lan Base Varela","hardware_model":"HELTEC_MESH_NODE_T114","role":"ROUTER","last_heard_at":"2026-12-18T16:28:23Z","latitude":-34.7865,"longitude":-58.2746,"hops_away":2,"is_mqtt":false},
+            {"node_id":"!1","latitude":null,"longitude":null,"last_heard_at":"2026-12-18T16:28:23Z"}]""", "Nemexis")
+        assertEquals(1, ms.size); assertEquals("HELTEC_MESH_NODE_T114", ms[0].placa); assertEquals("2 saltos", ms[0].extra)
+        assertEquals(1797611303L, ms[0].visto)
+        val mm = Comunidad.parsearMeshMonitor("""[{"nodeNum":1935477397,"user":{"id":"!735d0a95","shortName":"T4BV","longName":"T4Lan"},"position":{"latitude":-34.78,"longitude":-58.27},"lastHeard":1797611336,"viaMqtt":false},
+            {"nodeNum":5,"user":{"id":"!00000005"},"position":{"latitude":-34.7,"longitude":-58.3},"lastHeard":1,"hideFromMap":true}]""", "Fernando")
+        assertEquals(1, mm.size); assertEquals("!735d0a95", mm[0].id)
+        assertEquals(false, Comunidad.OTRAS.any { it.habilitada }) // sin permiso de los dueños, apagadas
+    }
+}
+
 class MapasAtakTest {
     @Test fun leeXmlDeAtakMaps() {
         val xml = """<?xml version="1.0" encoding="UTF-8"?><customMapSource><name>Bing Hybrid</name><minZoom>0</minZoom>
